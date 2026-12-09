@@ -1,0 +1,75 @@
+table Diagnostics
+
+	column 'Nhóm'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: dimension
+
+	column 'Đối tượng'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: label
+
+	column 'Lượt thử'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: attempts
+		formatString: #,0
+
+	column 'Thành công'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: successful
+		formatString: #,0
+
+	column 'Fraud'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: fraud
+		formatString: #,0
+
+	column 'Có nhãn'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: labeled
+		formatString: #,0
+
+	column 'Có lỗi'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: errors
+		formatString: #,0
+
+	column 'Giá trị VND'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: total_vnd
+		formatString: #,0
+
+	column 'Giá trị lớn'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: large_count
+		formatString: #,0
+
+	column 'Tỷ lệ fraud'
+		dataType: double
+		summarizeBy: none
+		sourceColumn: fraud_rate
+		formatString: 0.00%
+
+	column 'Cờ'
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: flag
+
+	partition Diagnostics = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(Web.Contents(CsvBaseUrl, [RelativePath="analysis.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+			        Blanks = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, {"successful", "labeled", "fraud", "errors", "total_vnd", "large_count", "fraud_rate"}),
+			        Typed = Table.TransformColumnTypes(Blanks, {{"dimension", type text}, {"label", type text}, {"attempts", Int64.Type}, {"successful", Int64.Type}, {"labeled", Int64.Type}, {"fraud", Int64.Type}, {"errors", Int64.Type}, {"total_vnd", Int64.Type}, {"large_count", Int64.Type}, {"fraud_rate", type number}, {"flag", type logical}}, "en-US")
+				in
+				    Typed

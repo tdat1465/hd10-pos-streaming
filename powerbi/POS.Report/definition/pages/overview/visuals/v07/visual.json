@@ -1,0 +1,134 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.7.0/schema.json",
+  "name": "v07",
+  "position": {
+    "x": 24,
+    "y": 438,
+    "z": 1007,
+    "width": 1232,
+    "height": 258,
+    "tabOrder": 7
+  },
+  "visual": {
+    "visualType": "pivotTable",
+    "query": {
+      "queryState": {
+        "Rows": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Merchants"
+                    }
+                  },
+                  "Property": "Năm"
+                }
+              },
+              "queryRef": "Merchants.Năm",
+              "nativeQueryRef": "Năm"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Merchants"
+                    }
+                  },
+                  "Property": "Kỳ tháng"
+                }
+              },
+              "queryRef": "Merchants.Kỳ tháng",
+              "nativeQueryRef": "Kỳ tháng"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Merchants"
+                    }
+                  },
+                  "Property": "Ngày"
+                }
+              },
+              "queryRef": "Merchants.Ngày",
+              "nativeQueryRef": "Ngày"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Merchants"
+                    }
+                  },
+                  "Property": "Merchant"
+                }
+              },
+              "queryRef": "Merchants.Merchant",
+              "nativeQueryRef": "Merchant"
+            }
+          ]
+        },
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Merchants"
+                    }
+                  },
+                  "Property": "Số giao dịch"
+                }
+              },
+              "queryRef": "Merchants.Số giao dịch",
+              "nativeQueryRef": "Số giao dịch"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Merchants"
+                    }
+                  },
+                  "Property": "Tổng VND"
+                }
+              },
+              "queryRef": "Merchants.Tổng VND",
+              "nativeQueryRef": "Tổng VND"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true,
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Chi tiết theo năm, tháng, ngày và merchant'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

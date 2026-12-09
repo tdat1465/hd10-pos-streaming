@@ -1,0 +1,69 @@
+import json
+import os
+import shutil
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote
+from urllib.request import urlopen
+
+WEBHDFS = os.environ.get("WEBHDFS", "http://namenode:9870/webhdfs/v1").rstrip("/")
+REPORT_ROOT = os.environ.get("WEBHDFS_REPORT_ROOT", "/pos/reports").rstrip("/")
+WEBHDFS_TIMEOUT = float(os.getenv("WEBHDFS_TIMEOUT", "45"))
+REPORTS = {"merchants.csv": "merchants", "analysis.csv": "analysis"}
+
+
+def request(path, operation):
+    return urlopen(
+        f"{WEBHDFS}{quote(path, safe='/')}?op={operation}&user.name=pos",
+        timeout=WEBHDFS_TIMEOUT,
+    )
+
+
+def entries(path):
+    with request(path, "LISTSTATUS") as response:
+        return json.load(response)["FileStatuses"]["FileStatus"]
+
+
+def report_path(report):
+    latest = max(
+        item["pathSuffix"] for item in entries(REPORT_ROOT)
+        if item["type"] == "DIRECTORY" and item["pathSuffix"].startswith("run-")
+    )
+    folder = f"{REPORT_ROOT}/{latest}/{report}"
+    files = [item["pathSuffix"] for item in entries(folder)
+             if item["type"] == "FILE" and item["pathSuffix"].endswith(".csv")]
+    if len(files) != 1:
+        raise ValueError("Expected one CSV in the committed report")
+    return f"{folder}/{files[0]}"
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/":
+            body = b"HD10 POS reports\n/merchants.csv\n/analysis.csv\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        report = REPORTS.get(self.path.lstrip("/"))
+        if report is None:
+            self.send_error(404)
+            return
+        try:
+            source = request(report_path(report), "OPEN")
+        except (OSError, KeyError, ValueError) as error:
+            self.log_error("%s", error)
+            self.send_error(503, "No readable HDFS report. Generate the snapshot first.")
+            return
+        with source:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            if source.headers.get("Content-Length"):
+                self.send_header("Content-Length", source.headers["Content-Length"])
+            self.end_headers()
+            shutil.copyfileobj(source, self.wfile)
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", 8090), Handler).serve_forever()

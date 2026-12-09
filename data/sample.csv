@@ -1,0 +1,13 @@
+User,Card,Year,Month,Day,Time,Amount,Use Chip,Merchant Name,Merchant City,Merchant State,Zip,MCC,Errors?,Is Fraud?
+101,0,2025,12,31,09:00,$10.00,Chip Transaction,"Metro, Market",Oakland,CA,94601,5411,,No
+102,0,2025,12,31,09:02,$25.00,Swipe Transaction,Green Cafe,San Jose,CA,95112,5812,,No
+103,1,2026,1,2,09:03,$500.00,Chip Transaction,"Metro, Market",Oakland,CA,94601,5411,,No
+103,1,2026,1,2,09:04,$20.00,Chip Transaction,"Metro, Market",Oakland,CA,94601,5411,,No
+103,1,2026,1,2,09:05,$12.50,Chip Transaction,Green Cafe,San Jose,CA,95112,5812,,Yes
+103,1,2026,1,2,09:06:59,$7.00,Swipe Transaction,Green Cafe,San Jose,CA,95112,5812,"Bad PIN,Insufficient Balance",No
+104,0,2026,1,3,09:00,"$1,234.56",Chip Transaction,North Electronics,Oakland,CA,94601,5732,,No
+105,2,2026,1,3,19:15,$50.00,Online Transaction,North Electronics,ONLINE,,,5732,,Yes
+106,1,2026,1,3,19:20,$19.99,Swipe Transaction,Green Cafe,San Jose,CA,95112,5812,,No
+102,0,2026,2,1,19:20,$25.00,Chip Transaction,Green Cafe,San Jose,CA,95112,5812,,No
+101,0,2026,2,1,19:21,-$5.00,Chip Transaction,"Metro, Market",Oakland,CA,94601,5411,,No
+107,0,2026,2,30,12:00,$2.00,Swipe Transaction,"Metro, Market",Oakland,CA,94601,5411,,No

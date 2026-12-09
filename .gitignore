@@ -1,0 +1,9 @@
+.env
+__pycache__/
+.pbi/
+data/*.csv
+!data/sample.csv
+!results/*.csv
+results/local-work/
+
+results/user0/

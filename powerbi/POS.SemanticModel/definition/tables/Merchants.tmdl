@@ -1,0 +1,64 @@
+table Merchants
+
+	measure 'Số giao dịch' = SUM ( Merchants[Số lượt] )
+		formatString: #,0
+
+	measure 'Tổng VND' = SUM ( Merchants[Giá trị VND] )
+		formatString: #,0
+
+	column 'Ngày'
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: transaction_date
+		formatString: dd/MM/yyyy
+
+	column 'Năm'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: year
+		formatString: 0
+
+	column 'Tháng'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: month
+		formatString: 0
+
+	column 'Ngày trong tháng'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: day
+		formatString: 0
+
+	column 'Merchant'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: merchant_name
+
+	column 'Số lượt'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: transaction_count
+		formatString: #,0
+
+	column 'Giá trị VND'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: total_vnd
+		formatString: #,0
+
+	column 'Kỳ tháng'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: year_month
+
+	partition Merchants = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(Web.Contents(CsvBaseUrl, [RelativePath="merchants.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				    Typed = Table.TransformColumnTypes(Headers, {{"transaction_date", type date}, {"year", Int64.Type}, {"month", Int64.Type}, {"day", Int64.Type}, {"merchant_name", type text}, {"transaction_count", Int64.Type}, {"total_vnd", Int64.Type}}, "en-US"),
+				    Period = Table.AddColumn(Typed, "year_month", each Date.ToText([transaction_date], "yyyy-MM", "en-US"), type text)
+				in
+				    Period

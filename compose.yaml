@@ -1,0 +1,144 @@
+name: hd10-pos
+
+x-pos-env: &pos-env
+  DATA_ROOT: hdfs://namenode:8020${POS_HDFS_PATH:-/pos}
+  KAFKA_BOOTSTRAP: kafka:9092
+  KAFKA_TOPIC: ${POS_TOPIC:-pos-transactions}
+
+x-hadoop: &hadoop
+  image: apache/hadoop:3.4.1
+  user: "0:0"
+  entrypoint: ["/bin/bash", "-ec"]
+
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://kafka:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: [kafka-data:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/9092"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+  topic:
+    image: apache/kafka:3.9.0
+    depends_on:
+      kafka: {condition: service_healthy}
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
+    command: [--bootstrap-server, "kafka:9092", --create, --if-not-exists, --topic, "${POS_TOPIC:-pos-transactions}", --partitions, "3", --replication-factor, "1"]
+  namenode:
+    <<: *hadoop
+    command:
+      - |
+        if [ ! -f /storage/current/VERSION ]; then
+          hdfs --config /hadoop-conf namenode -format -nonInteractive
+        fi
+        exec hdfs --config /hadoop-conf namenode
+    volumes: [./hadoop:/hadoop-conf:ro, namenode-data:/storage]
+    ports: ["127.0.0.1:9870:9870"]
+  datanode:
+    <<: *hadoop
+    hostname: datanode
+    command: ["exec hdfs --config /hadoop-conf datanode"]
+    depends_on: [namenode]
+    volumes: [./hadoop:/hadoop-conf:ro, datanode-data:/storage]
+  hdfs-ready:
+    <<: *hadoop
+    command:
+      - |
+        for attempt in {1..90}; do
+          if hdfs --config /hadoop-conf dfs -mkdir -p /pos &&
+             hdfs --config /hadoop-conf dfsadmin -report -live | grep -q 'Live datanodes (1)'; then
+            exit 0
+          fi
+          sleep 2
+        done
+        exit 1
+    depends_on: [datanode]
+    volumes: [./hadoop:/hadoop-conf:ro]
+  spark:
+    image: apache/spark:3.5.7-scala2.12-java17-python3-ubuntu
+    user: "0:0"
+    depends_on:
+      topic: {condition: service_completed_successfully}
+      hdfs-ready: {condition: service_completed_successfully}
+    restart: on-failure
+    environment:
+      <<: *pos-env
+      FX_DEMO_RATE: ${FX_DEMO_RATE:-}
+    volumes: [./app:/app:ro, spark-state:/state]
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - "local[2]"
+      - --conf
+      - spark.sql.shuffle.partitions=4
+      - --conf
+      - spark.hadoop.dfs.replication=1
+      - --conf
+      - spark.jars.ivy=/state/ivy
+      - --packages
+      - org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.7
+      - --repositories
+      - https://repo.maven.apache.org/maven2
+      - /app/stream.py
+  producer:
+    profiles: [tools]
+    build:
+      context: .
+      dockerfile: Dockerfile.producer
+    depends_on:
+      topic: {condition: service_completed_successfully}
+    environment: *pos-env
+    volumes: [./app:/app:ro, ./data:/data:ro]
+    command: ["/data/sample.csv"]
+  gateway:
+    image: python:3.11-slim
+    command: ["python", "/app/gateway.py"]
+    depends_on:
+      hdfs-ready: {condition: service_completed_successfully}
+    environment:
+      WEBHDFS_REPORT_ROOT: ${POS_HDFS_PATH:-/pos}/reports
+    volumes: [./app:/app:ro]
+    ports: ["127.0.0.1:8090:8090"]
+  airflow:
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
+    command: ["standalone"]
+    depends_on:
+      hdfs-ready: {condition: service_completed_successfully}
+    environment:
+      <<: *pos-env
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      POWERBI_REFRESH: ${POWERBI_REFRESH:-disabled}
+      PBI_TENANT_ID: ${PBI_TENANT_ID:-}
+      PBI_CLIENT_ID: ${PBI_CLIENT_ID:-}
+      PBI_CLIENT_SECRET: ${PBI_CLIENT_SECRET:-}
+      PBI_WORKSPACE_ID: ${PBI_WORKSPACE_ID:-}
+      PBI_DATASET_ID: ${PBI_DATASET_ID:-}
+    volumes: [./app:/app:ro, ./airflow/dags:/opt/airflow/dags:ro, airflow-state:/opt/airflow]
+    ports: ["127.0.0.1:8080:8080"]
+
+volumes:
+  kafka-data:
+  namenode-data:
+  datanode-data:
+  spark-state:
+  airflow-state:
