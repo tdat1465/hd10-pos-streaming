@@ -94,6 +94,16 @@ def publish_directory(spark, destination, write):
             fs.delete(staging, True)
 
 
+def sync_live(spark, path, batch):
+    from live import update
+    events = spark.read.parquet(path).withColumn("file", F.input_file_name())
+    if batch == "bootstrap":
+        events = events.orderBy("file")
+    rows = events.select("transaction_id", "status", F.hour("event_time"), "amount_vnd")
+    update(os.environ["LIVE_DIR"], ((key, status, hour, int(vnd or 0))
+                                   for key, status, hour, vnd in rows.toLocalIterator()), batch)
+
+
 def batch_writer(spark, root, get_rate):
     def commit(batch, batch_id):
         def write(staging):
@@ -109,7 +119,12 @@ def batch_writer(spark, root, get_rate):
             finally:
                 classified.unpersist()
 
-        publish_directory(spark, f"{root}/events/batch-{batch_id:020}", write)
+        path = f"{root}/events/batch-{batch_id:020}"
+        publish_directory(spark, path, write)
+        if os.getenv("LIVE_DIR"):
+            fs, final = filesystem(spark, path)
+            if fs.exists(final):
+                sync_live(spark, path, batch_id)
 
     return commit
 
@@ -119,6 +134,11 @@ def main():
     spark = SparkSession.builder.appName("POS streaming").getOrCreate()
     spark.conf.set("spark.sql.session.timeZone", "UTC")
     spark.sparkContext.setLogLevel("WARN")
+    if os.getenv("LIVE_DIR"):
+        fs, folder = filesystem(spark, f"{root}/events")
+        if fs.exists(folder) and any(x.getPath().getName().startswith("batch-")
+                                     for x in fs.listStatus(folder)):
+            sync_live(spark, f"{root}/events/batch-*", "bootstrap")
     raw = (
         spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", os.getenv("KAFKA_BOOTSTRAP", "kafka:9092"))

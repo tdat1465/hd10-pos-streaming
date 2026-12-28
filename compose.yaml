@@ -80,8 +80,9 @@ services:
     restart: on-failure
     environment:
       <<: *pos-env
+      LIVE_DIR: /live${POS_HDFS_PATH:-/pos}
       FX_DEMO_RATE: ${FX_DEMO_RATE:-}
-    volumes: [./app:/app:ro, spark-state:/state]
+    volumes: [./app:/app:ro, spark-state:/state, live:/live]
     command:
       - /opt/spark/bin/spark-submit
       - --master
@@ -113,8 +114,9 @@ services:
     depends_on:
       hdfs-ready: {condition: service_completed_successfully}
     environment:
+      LIVE_DIR: /live${POS_HDFS_PATH:-/pos}
       WEBHDFS_REPORT_ROOT: ${POS_HDFS_PATH:-/pos}/reports
-    volumes: [./app:/app:ro]
+    volumes: [./app:/app:ro, live:/live:ro]
     ports: ["127.0.0.1:8090:8090"]
   airflow:
     build:
@@ -133,12 +135,13 @@ services:
       PBI_CLIENT_SECRET: ${PBI_CLIENT_SECRET:-}
       PBI_WORKSPACE_ID: ${PBI_WORKSPACE_ID:-}
       PBI_DATASET_ID: ${PBI_DATASET_ID:-}
-    volumes: [./app:/app:ro, ./airflow/dags:/opt/airflow/dags:ro, airflow-state:/opt/airflow]
+    volumes: [./app:/app:ro, ./airflow/dags:/opt/airflow/dags:ro, airflow-state:/opt/airflow, ./results/local-work/bridge:/bridge]
     ports: ["127.0.0.1:8080:8080"]
 
 volumes:
   kafka-data:
   namenode-data:
   datanode-data:
+  live:
   spark-state:
   airflow-state:

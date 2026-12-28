@@ -2,6 +2,21 @@
 
 Đồ án CSC17106. Kafka phát lại CSV của máy POS, Spark Structured Streaming kiểm tra và quy đổi giao dịch sang VND, Hadoop HDFS giữ dữ liệu đã xử lý và các bảng CSV, Power BI hiển thị báo cáo, Airflow lập lịch cập nhật.
 
+![Dashboard với 12 giao dịch mô phỏng, tỷ giá demo 25.000 VND/USD](results/sample-live.png)
+
+## Giám sát trực tiếp
+
+Sau khi Spark ghi lô đầu, mở [dashboard POS](http://localhost:8090/live). Trang đọc /live.json mỗi 3 giây. Spark ghi chỉ số sau khi commit Parquet, SQLite loại trùng theo transaction_id và giữ lần ghi đầu tiên. Khi khởi động lại, Spark dựng lại chỉ mục từ HDFS. Độ trễ còn phụ thuộc Kafka, Spark và nguồn tỷ giá. Kiểm tra thời điểm cập nhật trên trang để biết dữ liệu mới tới đâu. Power BI Import và các bảng phân tích chi tiết cập nhật theo DAG.
+
+## Airflow và Power BI trong My workspace
+
+Chỉ dùng với **semantic model HD10 riêng cho đồ án**. Worker ghi đè định nghĩa model bằng TMDL trong repo và nhúng hai CSV tổng hợp mới nhất từ gateway vào model trên tài khoản đã đăng nhập. PBIP gốc trên máy giữ Web.Contents. Chế độ này dành cho dữ liệu nhỏ và cần máy chạy Docker, worker cùng phiên Fabric CLI hợp lệ.
+
+1. Publish PBIP vào My workspace. Lấy UUID của workspace và semantic model. Dùng Python có Microsoft Fabric CLI, chạy `fab auth login`.
+2. Đặt `POWERBI_REFRESH=desktop` trong .env, chạy `docker compose up -d airflow`. Từ thư mục repo mở một terminal và chạy `python app/pbi_worker.py WORKSPACE_UUID MODEL_UUID` với hai UUID thật. Chỉ chạy một worker. Đăng nhập lại khi hết phiên và khởi động lại worker sau khi khởi động lại máy.
+3. Trigger pos_daily hoặc đợi lịch 00:10 giờ Việt Nam. Airflow ghi yêu cầu trong results/local-work/bridge. Worker cập nhật model, theo dõi đúng mã refresh và đối chiếu DAX với CSV về số thành công, tổng VND và số dòng hai bảng. Task thất bại nếu sai hoặc không nhận phản hồi trong 30 phút.
+4. Với bản clone chưa cấu hình tài khoản, disabled sẽ đánh dấu task refresh là skipped. Chế độ enabled cho workspace dùng service principal và gateway được mô tả ở mục 2.
+
 ```mermaid
 flowchart LR
     CSV["CSV từ máy POS"] --> P["Producer · mỗi 1–5 giây"]
@@ -122,7 +137,20 @@ Bộ mẫu được tạo để kiểm tra dấu phẩy trong CSV, hai định d
 
 Tệp minh chứng [merchants.csv](results/merchants.csv) và [analysis.csv](results/analysis.csv). Hai lần ghi cùng dữ liệu vào hai lô vẫn cho 12 giao dịch duy nhất trong báo cáo.
 
-## 5. Cách đọc phân tích
+## 5. Nhận xét từ bộ mô phỏng
+
+1. Khung 09h có 7 lượt hợp lệ về thời gian, 19h có 4. Một ngày sai bị loại khỏi biểu đồ.
+2. Oakland có 5 giao dịch thành công với trung bình 8.797.800 VND, San Jose có 3 với trung bình 583.250 VND. Hai khoản lớn ở Oakland làm lệch trung bình. Mẫu không có dân số để giải thích chênh lệch.
+3. Metro, Market dẫn đầu về số lượt thành công (4), North Electronics dẫn đầu về tổng tiền nhờ một giao dịch lớn.
+4. Green Cafe có một fraud, North Electronics có một fraud. Chưa nhóm nào đủ 20 lượt để bật cờ theo merchant.
+5. User 103 có 4 lượt trong 5 phút, gồm cả lỗi và fraud. Nên rà soát chuỗi thử lại.
+6. Hai giao dịch từ 10 triệu VND đều ở Oakland lúc 09h.
+7. Fraud lúc 19h là 1/4, lúc 09h là 1/7. Mỗi nhóm chỉ có một vụ nên chưa thể kết luận về rủi ro theo giờ.
+8. Hai nhóm ngày đều có 4 thành công. Cuối tuần có tổng cao hơn chủ yếu do một khoản 30.864.000 VND.
+9. User 103 có cả lỗi và fraud. User 105 có một fraud. Cần thêm lịch sử trước khi phân loại rủi ro.
+10. Ưu tiên kiểm tra các chuỗi dồn dập có lỗi hoặc fraud. Đo cảnh báo sai trên dữ liệu lớn hơn trước khi quyết định chặn.
+
+### Cách đọc phân tích
 
 | Câu hỏi trong đề | Bộ lọc hoặc tiêu chí |
 | --- | --- |

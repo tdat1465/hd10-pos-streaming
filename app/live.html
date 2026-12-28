@@ -1,0 +1,31 @@
+<!doctype html><html lang="vi"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HD10 · Giám sát POS</title>
+<style>
+body{margin:5vw auto;width:90%;max-width:1160px;background:#101b30;color:#eef5ff;font:16px system-ui}
+header,section,article{display:flex;justify-content:space-between;gap:15px;align-items:center;flex-wrap:wrap}
+small{color:#5ddfc1;font-weight:700;letter-spacing:2px}
+h1{font-size:34px;margin:10px 0 28px}aside,p,span{color:#b1c3dc}
+div,main{background:#192943;border:1px solid #304362;padding:22px;border-radius:14px}
+div{flex:auto}b{display:block;font-size:26px;margin-top:10px}main{margin:20px 0}
+article{flex-wrap:nowrap;align-items:end;gap:1%;height:240px}
+label{flex:1;text-align:center;color:#b1c3dc;font-size:clamp(8px,1vw,14px)}
+i{display:block;background:#5896ee;border-radius:4px 4px 0 0;margin-bottom:10px}
+strong{color:#5ddfc1}p{font-size:14px}</style>
+<header><small>HD10 &nbsp; / &nbsp; SPARK STRUCTURED STREAMING</small><aside id="state">Đang kết nối…</aside></header>
+<h1>Giao dịch POS</h1><section></section>
+<main><header><h3>Lượt thử theo giờ giao dịch</h3><strong></strong></header><article></article></main>
+<p id="note"></p>
+<script>
+const el=s=>document.querySelector(s), fmt=n=>n.toLocaleString('vi-VN');
+async function tick(){
+try{
+const r=await fetch('/live.json'); if(!r.ok)throw Error();
+const {hours,counts,batch,updated,vnd}=await r.json(), peak=Math.max(1,...hours);
+el('section').innerHTML=Object.entries({'Thành công':counts.success||0,'Lỗi POS':counts.error||0,'Fraud':counts.fraud||0,'Không hợp lệ':counts.invalid||0,'Giá trị ròng (VND)':vnd}).map(([k,v])=>'<div><span>'+k+'</span><b>'+fmt(v)+'</b></div>').join('');
+el('article').innerHTML=hours.map((n,h)=>'<label title="'+fmt(n)+'"><i style="height:'+Math.max(n?2:0,n*192/peak)+'px;background:'+(n===peak?'#5ddfc1':'')+'"></i>'+String(h).padStart(2,'0')+'</label>').join('');
+el('strong').textContent=hours.indexOf(peak)<0?'': 'Cao điểm · '+hours.indexOf(peak)+'h · '+fmt(peak)+' lượt';
+el('#note').textContent='Lô Spark: '+batch+'  ·  Cập nhật dữ liệu: '+new Date(updated).toLocaleString('vi-VN')+'  ·  Đã loại trùng theo mã giao dịch';
+el('#state').textContent='●  Kết nối gateway · kiểm tra mỗi 3 giây';
+}catch{el('#state').textContent='Chưa nhận được dữ liệu · đang thử lại'}
+setTimeout(tick,3000)}
+tick()</script></html>

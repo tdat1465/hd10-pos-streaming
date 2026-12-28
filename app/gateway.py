@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import os
 import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,6 +39,22 @@ def report_path(report):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path in ("/live", "/live.json"):
+            html = self.path == "/live"
+            path = (Path(__file__).with_name("live.html") if html else
+                    Path(os.environ.get("LIVE_DIR", "/live")) / "live.json")
+            try:
+                body = path.read_bytes()
+            except OSError:
+                self.send_error(503, "Waiting for Spark")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8" if html else "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/":
             body = b"HD10 POS reports\n/merchants.csv\n/analysis.csv\n"
             self.send_response(200)
