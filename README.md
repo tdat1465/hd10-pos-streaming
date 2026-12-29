@@ -2,11 +2,36 @@
 
 Đồ án CSC17106. Kafka phát lại CSV của máy POS, Spark Structured Streaming kiểm tra và quy đổi giao dịch sang VND, Hadoop HDFS giữ dữ liệu đã xử lý và các bảng CSV, Power BI hiển thị báo cáo, Airflow lập lịch cập nhật.
 
-![Dashboard với 12 giao dịch mô phỏng, tỷ giá demo 25.000 VND/USD](results/sample-live.png)
+## Chạy như người review
+
+Dùng Python 3.10+, Docker Desktop Linux containers, internet (Maven, Vietcombank) và cổng 8090, 8080, 9870 trống. Tất cả lệnh bên dưới chạy từ thư mục gốc bản clone sạch. Không dùng chung thư mục bridge với worker khác.
+
+```powershell
+$env:PYTHONPATH = 'app'
+python -m unittest discover -s tests -v
+docker compose --env-file .env.example config --quiet
+```
+
+**Đủ 6 mục**. Cài Microsoft Fabric CLI (đã thử ms-fabric-cli 1.9.0), publish powerbi/POS.pbip vào My workspace dưới tên riêng để thử nghiệm. Worker thay định nghĩa model đó bằng hai CSV nhúng và TMDL của repo. Chỉ dùng model riêng có thể ghi đè. Thay hai UUID dưới đây bằng ID thật của My workspace và semantic model (khác report ID).
+
+```powershell
+fab auth login
+$env:HD10_WORKSPACE = '<workspace UUID>'
+$env:HD10_MODEL = '<semantic model UUID>'
+python -u tests/review.py
+```
+
+**Chạy khi chưa có tài khoản** với `python -u tests/review.py --local`. Chế độ này kiểm tra tới HDFS và dashboard, ghi rõ skipped cho Power BI. Mặc định chạy đầy đủ và yêu cầu hai UUID. Không lưu token vào Git.
+
+Mỗi lần chạy tạo project Compose riêng, phát 25.000 dòng [mô phỏng](data/review.csv) rồi phát lại toàn bộ, kiểm tra 50.000 đầu vào và 25.000 ID duy nhất. Script loại tỷ giá demo, kiểm tra nguồn VCB và tính lại từng dòng bằng Decimal. Script tạm dừng Spark sau replay để dành RAM cho Airflow. Xem kết quả ở results/local-work/review.json. Thay PROJECT bằng tên in đầu log rồi chạy `docker compose -p PROJECT down` trước khi thử lại. Dashboard vẫn đọc lô cuối sau khi Spark dừng.
+
+Chạy liên tục với `docker compose up -d --build` và worker bên dưới. Dùng `docker compose run --rm producer /data/review.csv --fast`. Dashboard tính lại 9 góc nhìn cho từng lô đã commit, độc lập với CSV. Nhóm 5 phút tính trên thời gian giao dịch kể cả khi dữ liệu đến sai thứ tự. Chọn tiêu đề cột để xếp hạng. Bộ chỉ mục SQLite và phép tổng hợp toàn bảng phù hợp quy mô bài tập.
+
+Dữ liệu mô phỏng được tạo lại bằng app/generate.py với seed 17106. Dân số 6 thành phố lấy từ [US Census QuickFacts năm 2020](app/population.json), ghép bằng tên thành phố và bang. Xem hệ số Pearson cho tổng và trung bình tại tab 2. Dữ liệu mô phỏng không đại diện cho hành vi ngoài thực tế.
 
 ## Giám sát trực tiếp
 
-Sau khi Spark ghi lô đầu, mở [dashboard POS](http://localhost:8090/live). Trang đọc /live.json mỗi 3 giây. Spark ghi chỉ số sau khi commit Parquet, SQLite loại trùng theo transaction_id và giữ lần ghi đầu tiên. Khi khởi động lại, Spark dựng lại chỉ mục từ HDFS. Độ trễ còn phụ thuộc Kafka, Spark và nguồn tỷ giá. Kiểm tra thời điểm cập nhật trên trang để biết dữ liệu mới tới đâu. Power BI Import và các bảng phân tích chi tiết cập nhật theo DAG.
+Sau khi Spark ghi lô đầu, mở [dashboard POS](http://localhost:8090/live). Trang đọc /live.json mỗi 3 giây. Spark ghi chỉ số sau khi commit Parquet, SQLite loại trùng theo transaction_id và giữ lần ghi đầu tiên. Khi khởi động lại, Spark dựng lại chỉ mục từ HDFS. Độ trễ còn phụ thuộc Kafka, Spark và nguồn tỷ giá. Kiểm tra thời điểm cập nhật trên trang để biết dữ liệu mới tới đâu. Power BI Import cập nhật theo DAG. Trang rủi ro có bốn biểu đồ và bảng chi tiết. Xóa bộ lọc Nhóm để xem cả bốn biểu đồ.
 
 ## Airflow và Power BI trong My workspace
 
@@ -32,11 +57,12 @@ flowchart LR
 ```
 
 
-## Kiểm thử nhanh dành cho nhóm
+## Kiểm thử nhỏ riêng biệt với tỷ giá giả lập
 
 Mở PowerShell hoặc PowerShell 7 ở thư mục repo. Khởi động Docker Desktop ở chế độ Linux containers rồi chạy các lệnh sau.
 
 ```powershell
+$env:POWERBI_REFRESH = 'disabled'
 $env:FX_DEMO_RATE = '25000'
 docker compose up -d --build
 docker compose build producer
@@ -45,11 +71,12 @@ python tests/compose_smoke.py
 
 Kiểm thử phát 12 giao dịch mẫu qua Kafka, đợi Spark ghi HDFS, chạy DAG Airflow và đối chiếu cả hai bảng CSV qua HTTP. Kết quả mong đợi là 8 thành công, 2 fraud, 1 lỗi POS, 1 sai ngày và tổng 45.738.750 VND. Mở hai CSV qua cổng 8090 hoặc mở dự án Power BI theo mục 2.
 
-## 1. Trình diễn trên Docker Desktop
+## 1. Trình diễn 12 dòng với tỷ giá giả lập
 
 Chạy PowerShell tại thư mục chứa `compose.yaml`. Dùng Docker Desktop ở chế độ Linux containers. Lần đầu cần tải image và connector Kafka của Spark.
 
 ```powershell
+$env:POWERBI_REFRESH = 'disabled'
 $env:FX_DEMO_RATE = '25000'
 docker compose --env-file .env.example up -d --build
 docker compose --env-file .env.example ps -a
@@ -92,7 +119,7 @@ docker compose run --rm producer /data/transactions.csv --source-id hd10-transac
 
 Publish PBIP từ Power BI Desktop lên một workspace. Đăng ký ứng dụng Microsoft Entra, cho phép service principal gọi Power BI API trong tenant và cấp quyền ghi trong workspace. Cấu hình **On-premises data gateway** chuẩn trên máy có thể truy cập địa chỉ HTTP của cổng WebHDFS. Nếu gateway chạy cùng máy với Docker, dùng URL gốc mặc định. Nếu chạy trên máy khác, dùng URL nội bộ có thể truy cập từ gateway và chỉnh `CsvBaseUrl` tương ứng. Kết nối kiểu **Web**, chọn **Anonymous** cho cổng báo cáo và gán kết nối vào semantic model.
 
-Trong `.env`, đặt `POWERBI_REFRESH=enabled` và điền `PBI_TENANT_ID`, `PBI_CLIENT_ID`, `PBI_CLIENT_SECRET`, `PBI_WORKSPACE_ID`, `PBI_DATASET_ID`. Chạy `docker compose up -d airflow` rồi trigger `pos_daily`. Task thứ hai gửi yêu cầu refresh sau khi tạo CSV và đợi đúng mã refresh chuyển sang **Completed**. Kiểm tra lần chạy trong Airflow và **Refresh history** trên Power BI Service. Mặc định Airflow chạy chế độ CSV cục bộ.
+Trong `.env`, đặt `POWERBI_REFRESH=enabled` và điền `PBI_TENANT_ID`, `PBI_CLIENT_ID`, `PBI_CLIENT_SECRET`, `PBI_WORKSPACE_ID`, `PBI_DATASET_ID`. Chạy `docker compose up -d airflow` rồi trigger `pos_daily`. Task thứ hai gửi yêu cầu refresh sau khi tạo CSV và đợi đúng mã refresh chuyển sang **Completed**. Kiểm tra lần chạy trong Airflow và **Refresh history** trên Power BI Service. Mặc định sử dụng desktop với worker Fabric CLI.
 
 - [Power BI Project](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview)
 - [Power Query Web connector](https://learn.microsoft.com/en-us/power-query/connectors/web/web)

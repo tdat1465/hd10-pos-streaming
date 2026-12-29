@@ -3,7 +3,7 @@
   "name": "diagnostics",
   "displayName": "Phân tích rủi ro",
   "displayOption": "FitToPage",
-  "height": 720,
+  "height": 1160,
   "width": 1280,
   "objects": {
     "background": [

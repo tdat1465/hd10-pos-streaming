@@ -10,17 +10,64 @@ div{flex:auto}b{display:block;font-size:26px;margin-top:10px}main{margin:20px 0}
 article{flex-wrap:nowrap;align-items:end;gap:1%;height:240px}
 label{flex:1;text-align:center;color:#b1c3dc;font-size:clamp(8px,1vw,14px)}
 i{display:block;background:#5896ee;border-radius:4px 4px 0 0;margin-bottom:10px}
-strong{color:#5ddfc1}p{font-size:14px}</style>
+strong{color:#5ddfc1}p{font-size:14px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:right;padding:9px;border-bottom:1px solid #324666}
+td:first-child,th:first-child{text-align:left}main{overflow:auto}summary{cursor:pointer}
+select,button{background:#213952;color:white;border:1px solid #6081a1;padding:9px;border-radius:8px}
+button{cursor:pointer}button.active{background:#5ddfc1;color:#102034}nav{display:flex;gap:7px;flex-wrap:wrap}
+</style>
 <header><small>HD10 &nbsp; / &nbsp; SPARK STRUCTURED STREAMING</small><aside id="state">Đang kết nối…</aside></header>
 <h1>Giao dịch POS</h1><section></section>
 <main><header><h3>Lượt thử theo giờ giao dịch</h3><strong></strong></header><article></article></main>
 <p id="note"></p>
+<main><nav></nav><h3 id="caption"></h3><p id="geo"></p>
+<table><thead></thead><tbody></tbody></table><p id="fx"></p></main>
 <script>
+const views=[
+ ['1 · Giờ cao điểm','Hour','attempts'],['2 · Địa lý','City','total_vnd'],
+ ['3 · Merchant','Merchant','successful'],['4 · Rủi ro','Merchant','fraud_rate'],
+ ['5 · Dồn dập','User5m','attempts'],['6 · Từ 10 triệu','City','large_count'],
+ ['7 · Xu hướng fraud','Month','label'],['8 · Cuối tuần','DayType','attempts'],
+ ['9 · Người dùng','User','errors']];
+let active=0, latest, sort, dimension;
+function render(){
+ if(!latest)return;
+ const [title,defaultDim,defaultSort]=views[active], dim=dimension||defaultDim;
+ const cols={label:'Nhóm',attempts:'Lượt thử',successful:'Thành công',total_vnd:'VND',fraud:'Fraud',labeled:'Có nhãn',fraud_rate:'Tỷ lệ',errors:'Lỗi',large_count:'≥10 triệu',flag:'Cờ'};
+ if(dim==='City')Object.assign(cols,{population:'Dân số 2020',mean:'VND/lượt'});
+ const keys=dim==='User5m'?['label','attempts']:Object.keys(cols);
+ const rows=[...latest.groups[dim]], key=sort||defaultSort;
+ rows.sort((a,b)=>key==='label'?String(a.label).localeCompare(String(b.label)):(b[key]??-1)-(a[key]??-1));
+ el('#caption').textContent=title+(dim==='User5m'?' · Cực đại trong 300 giây, từ 3 lượt':' · Chọn tiêu đề cột để sắp xếp');
+ if([3,5,6].includes(active)){
+  const pick=document.createElement('select');
+  for(const opt of ['City','Merchant','Hour','Month'])pick.add(new Option(opt,opt,false,opt===dim));
+  pick.onchange=()=>{dimension=pick.value;sort=null;render()};el('#caption').append(' ',pick);
+ }
+ const g=latest.geo;
+ el('#geo').textContent=dim==='City'?'Pearson · '+g.matched+' thành phố có dữ liệu Census 2020 · dân số và tổng VND: '+(g.total_vnd?.toFixed(3)??'—')+' · dân số và VND/lượt: '+(g.mean?.toFixed(3)??'—'):'';
+ const head=el('thead'),body=el('tbody');head.replaceChildren();body.replaceChildren();
+ const tr=head.insertRow();
+ for(const k of keys){const th=document.createElement('th');th.textContent=cols[k]+(key===k?' ▾':'');th.style.cursor='pointer';th.onclick=()=>{sort=k;render()};tr.append(th)}
+ for(const row of rows){
+  const line=body.insertRow();
+  for(const k of keys){
+   const v=row[k];line.insertCell().textContent=v==null?'—':k==='flag'?(v?'⚑':''):k==='fraud_rate'?(v*100).toFixed(2)+'%':k==='mean'?fmt(Math.round(v)):fmt(v);
+  }
+ }
+ el('#fx').textContent=latest.fx.map(f=>[f.source,f.rate+' VND/USD',f.day,fmt(f.n)+' giao dịch'].join(' · ')).join(' | ');
+}
+
 const el=s=>document.querySelector(s), fmt=n=>n.toLocaleString('vi-VN');
+views.forEach(([name],i)=>{
+ const b=document.createElement('button');b.textContent=name;b.classList.toggle('active',!i);
+ b.onclick=()=>{el('button.active').classList.remove('active');b.classList.add('active');active=i;sort=dimension=null;render()};
+ el('nav').append(b)
+});
 async function tick(){
 try{
 const r=await fetch('/live.json'); if(!r.ok)throw Error();
-const {hours,counts,batch,updated,vnd}=await r.json(), peak=Math.max(1,...hours);
+const data=await r.json();if(data.updated!==latest?.updated){latest=data;render()}
+const {hours,counts,batch,updated,vnd}=latest, peak=Math.max(1,...hours);
 el('section').innerHTML=Object.entries({'Thành công':counts.success||0,'Lỗi POS':counts.error||0,'Fraud':counts.fraud||0,'Không hợp lệ':counts.invalid||0,'Giá trị ròng (VND)':vnd}).map(([k,v])=>'<div><span>'+k+'</span><b>'+fmt(v)+'</b></div>').join('');
 el('article').innerHTML=hours.map((n,h)=>'<label title="'+fmt(n)+'"><i style="height:'+Math.max(n?2:0,n*192/peak)+'px;background:'+(n===peak?'#5ddfc1':'')+'"></i>'+String(h).padStart(2,'0')+'</label>').join('');
 el('strong').textContent=hours.indexOf(peak)<0?'': 'Cao điểm · '+hours.indexOf(peak)+'h · '+fmt(peak)+' lượt';

@@ -1,5 +1,17 @@
 table Diagnostics
 
+	measure 'Lỗi theo loại ngày' = CALCULATE(SUM(Diagnostics[Có lỗi]), KEEPFILTERS(Diagnostics[Nhóm] = "DayType"))
+		formatString: #,0
+
+	measure 'Giao dịch lớn theo thành phố' = CALCULATE(SUM(Diagnostics[Giá trị lớn]), KEEPFILTERS(Diagnostics[Nhóm] = "City"))
+		formatString: #,0
+
+	measure 'Tỷ lệ fraud theo giờ' = CALCULATE(DIVIDE(SUM(Diagnostics[Fraud]), SUM(Diagnostics[Có nhãn])), KEEPFILTERS(Diagnostics[Nhóm] = "Hour"))
+		formatString: 0.00%
+
+	measure 'Lượt thử theo giờ' = CALCULATE(SUM(Diagnostics[Lượt thử]), KEEPFILTERS(Diagnostics[Nhóm] = "Hour"))
+		formatString: #,0
+
 	column 'Nhóm'
 		dataType: string
 		summarizeBy: none

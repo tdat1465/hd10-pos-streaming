@@ -129,7 +129,7 @@ services:
       <<: *pos-env
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
-      POWERBI_REFRESH: ${POWERBI_REFRESH:-disabled}
+      POWERBI_REFRESH: ${POWERBI_REFRESH:-desktop}
       PBI_TENANT_ID: ${PBI_TENANT_ID:-}
       PBI_CLIENT_ID: ${PBI_CLIENT_ID:-}
       PBI_CLIENT_SECRET: ${PBI_CLIENT_SECRET:-}

@@ -7,3 +7,5 @@ data/*.csv
 results/local-work/
 
 results/user0/
+
+!data/review.csv

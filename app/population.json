@@ -1,0 +1,26 @@
+{
+  "Oakland, CA": {
+    "population": 440646,
+    "url": "https://www.census.gov/quickfacts/oaklandcitycalifornia"
+  },
+  "San Jose, CA": {
+    "population": 1013240,
+    "url": "https://www.census.gov/quickfacts/sanjosecitycalifornia"
+  },
+  "San Francisco, CA": {
+    "population": 873965,
+    "url": "https://www.census.gov/quickfacts/sanfranciscocitycalifornia"
+  },
+  "Sacramento, CA": {
+    "population": 524943,
+    "url": "https://www.census.gov/quickfacts/sacramentocitycalifornia"
+  },
+  "Los Angeles, CA": {
+    "population": 3898747,
+    "url": "https://www.census.gov/quickfacts/losangelescitycalifornia"
+  },
+  "San Diego, CA": {
+    "population": 1386932,
+    "url": "https://www.census.gov/quickfacts/sandiegocitycalifornia"
+  }
+}

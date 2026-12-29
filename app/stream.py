@@ -99,9 +99,14 @@ def sync_live(spark, path, batch):
     events = spark.read.parquet(path).withColumn("file", F.input_file_name())
     if batch == "bootstrap":
         events = events.orderBy("file")
-    rows = events.select("transaction_id", "status", F.hour("event_time"), "amount_vnd")
-    update(os.environ["LIVE_DIR"], ((key, status, hour, int(vnd or 0))
-                                   for key, status, hour, vnd in rows.toLocalIterator()), batch)
+    rows = events.select(
+        "transaction_id", "status", F.hour("event_time"), "amount_vnd",
+        F.concat_ws(", ", "merchant_city", F.when(F.length("merchant_state") > 0, F.col("merchant_state"))),
+        "merchant_name", "user_id", F.unix_timestamp("event_time"), "had_error", "fraud_known",
+        "fx_source", "usd_vnd_rate", "fx_day", "fx_published")
+    update(os.environ["LIVE_DIR"], ((key, status, hour, int(vnd or 0), *fields, str(rate or ""), day, published)
+                                   for key, status, hour, vnd, *fields, rate, day, published
+                                   in rows.toLocalIterator()), batch)
 
 
 def batch_writer(spark, root, get_rate):
