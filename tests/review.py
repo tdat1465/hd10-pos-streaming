@@ -80,6 +80,7 @@ def main():
     os.environ.update(COMPOSE_PROJECT_NAME=tag, POWERBI_REFRESH="disabled" if local else "desktop",
                       FX_DEMO_RATE="", POS_TOPIC="review", POS_HDFS_PATH="/review")
     print("Project:", tag, "Stop with: docker compose -p", tag, "down", flush=True)
+    assert not list((ROOT/"results/local-work/bridge").glob("*.request")), "Pending job in bridge"
     assert live() is None, "Another stack is using port 8090"
     subprocess.run([sys.executable, "app/generate.py"], cwd=ROOT, check=True)
     subprocess.run(["docker", "compose", "build", "producer", "airflow"], cwd=ROOT, check=True)
@@ -103,10 +104,19 @@ def main():
     for key in ("groups", "geo", "counts", "vnd"):
         assert data[key] == replay[key], key
     print("Replay verified", flush=True)
-    compose("stop", "spark")
+    compose("stop", "spark", "kafka")
     compose("up", "-d", "airflow")
     wait_until(ready, 300, "DAG not loaded")
-    airflow("dags", "trigger", "pos_daily", "-r", tag)
+    # Fresh Airflow creates a scheduled run itself. Do not race it with a manual trigger.
+    def scheduled():
+        try:
+            runs = json.loads(airflow("dags", "list-runs", "-d", "pos_daily", "-o", "json"))
+        except (subprocess.CalledProcessError, json.JSONDecodeError):
+            return None
+        return next((r["run_id"] for r in runs if r["run_id"].startswith("scheduled__")), None)
+
+    run_id = wait_until(scheduled, 300, "No scheduled run")
+    print("Monitoring", run_id, flush=True)
     proof = None
     if not local:
         proc = subprocess.run([sys.executable, "-u", str(ROOT/"app/pbi_worker.py"),
@@ -120,16 +130,16 @@ def main():
 
     def finished():
         runs = json.loads(airflow("dags", "list-runs", "-d", "pos_daily", "-o", "json"))
-        state = next(r["state"] for r in runs if r["run_id"] == tag)
+        state = next(r["state"] for r in runs if r["run_id"] == run_id)
         assert state != "failed"
         return state == "success"
 
     wait_until(finished, 480, "DAG incomplete")
-    tasks = json.loads(airflow("tasks", "states-for-dag-run", "pos_daily", tag, "-o", "json"))
+    tasks = json.loads(airflow("tasks", "states-for-dag-run", "pos_daily", run_id, "-o", "json"))
     states = {r["task_id"]: r["state"] for r in tasks}
     assert states == {"publish_hdfs_csv": "success", "refresh_power_bi": "skipped" if local else "success"}
     analysis, merchants = verify(data)
-    report = dict(project=tag, tasks=states, powerbi="Completed" if proof else "not tested", dax=proof,
+    report = dict(project=tag, run_id=run_id, tasks=states, powerbi="Completed" if proof else "not tested", dax=proof,
                   inputs=25000, replayed=25000, unique=sum(statuses.values()), counts=statuses,
                   vnd=total, fx=data["fx"], geo=data["geo"], seconds=round(elapsed, 2),
                   records_per_second=round(25000/elapsed, 1), analysis_rows=analysis,

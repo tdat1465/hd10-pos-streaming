@@ -2,6 +2,12 @@
 
 Đồ án CSC17106. Kafka phát lại CSV của máy POS, Spark Structured Streaming kiểm tra và quy đổi giao dịch sang VND, Hadoop HDFS giữ dữ liệu đã xử lý và các bảng CSV, Power BI hiển thị báo cáo, Airflow lập lịch cập nhật.
 
+[Kết quả từ bản clone và 10 nhận xét](results/REVIEW.md) · [Bản ghi kiểm thử](results/review.json)
+
+![Dashboard POS trên dữ liệu mô phỏng](results/dashboard.png)
+
+[Tổng quan Power BI](results/overview.jpg) · [Biểu đồ rủi ro](results/risk.jpg)
+
 ## Chạy như người review
 
 Dùng Python 3.10+, Docker Desktop Linux containers, internet (Maven, Vietcombank) và cổng 8090, 8080, 9870 trống. Tất cả lệnh bên dưới chạy từ thư mục gốc bản clone sạch. Không dùng chung thư mục bridge với worker khác.
@@ -23,7 +29,13 @@ python -u tests/review.py
 
 **Chạy khi chưa có tài khoản** với `python -u tests/review.py --local`. Chế độ này kiểm tra tới HDFS và dashboard, ghi rõ skipped cho Power BI. Mặc định chạy đầy đủ và yêu cầu hai UUID. Không lưu token vào Git.
 
-Mỗi lần chạy tạo project Compose riêng, phát 25.000 dòng [mô phỏng](data/review.csv) rồi phát lại toàn bộ, kiểm tra 50.000 đầu vào và 25.000 ID duy nhất. Script loại tỷ giá demo, kiểm tra nguồn VCB và tính lại từng dòng bằng Decimal. Script tạm dừng Spark sau replay để dành RAM cho Airflow. Xem kết quả ở results/local-work/review.json. Thay PROJECT bằng tên in đầu log rồi chạy `docker compose -p PROJECT down` trước khi thử lại. Dashboard vẫn đọc lô cuối sau khi Spark dừng.
+Mỗi lần chạy tạo project Compose riêng, phát 25.000 dòng [mô phỏng](data/review.csv) rồi phát lại toàn bộ, kiểm tra 50.000 đầu vào và 25.000 ID duy nhất. Script loại tỷ giá demo, kiểm tra nguồn VCB và tính lại từng dòng bằng Decimal. Script tạm dừng Spark và Kafka sau replay để dành RAM cho Airflow. Xem kết quả ở results/local-work/review.json. Thay PROJECT bằng tên in đầu log rồi chạy `docker compose -p PROJECT down` trước khi thử lại. Dashboard vẫn đọc lô cuối sau khi Spark dừng.
+
+Sau khi chạy, có thể kiểm tra 9 tab bằng Edge và Python Playwright (`pip install playwright`, rồi `python tests/browser_review.py`). Khi thử nhiều chế độ hãy mở terminal mới để tránh giữ biến môi trường của bài test nhỏ.
+
+### Đối soát tệp môn học
+
+Dữ liệu do môn học cấp được giữ ngoài Git. Dùng lệnh `python tests/course.py data/transactions.csv PATH_TO_EXPORTS RATE` với thư mục chứa merchants.csv, analysis.csv của chính tệp đó và tỷ giá đã dùng. Công cụ dành cho CSV chuẩn một ngày xử lý, không có hàng sai định dạng. Nó kiểm tra từng tổng theo merchant và ngày, cùng số lượt, thành công và fraud trên năm chiều. Bộ mô phỏng công khai phục vụ đo tải, không thay thế tệp môn học.
 
 Chạy liên tục với `docker compose up -d --build` và worker bên dưới. Dùng `docker compose run --rm producer /data/review.csv --fast`. Dashboard tính lại 9 góc nhìn cho từng lô đã commit, độc lập với CSV. Nhóm 5 phút tính trên thời gian giao dịch kể cả khi dữ liệu đến sai thứ tự. Chọn tiêu đề cột để xếp hạng. Bộ chỉ mục SQLite và phép tổng hợp toàn bảng phù hợp quy mô bài tập.
 
@@ -99,7 +111,7 @@ Mỗi ngày lúc **00:10 (Asia/Ho_Chi_Minh)**, DAG tạo một bản CSV mới t
 Để chạy với CSV của môn học, đặt tệp vào `data/` và chọn topic cùng thư mục HDFS riêng bằng `POS_TOPIC` và `POS_HDFS_PATH` trong `.env`. Tạo `.env` từ `.env.example` nếu chưa có, rồi đổi hai giá trị này. Giữ `FX_DEMO_RATE` trống để lấy tỷ giá Vietcombank.
 
 ```powershell
-Remove-Item Env:FX_DEMO_RATE -ErrorAction SilentlyContinue
+Remove-Item Env:FX_DEMO_RATE,Env:POWERBI_REFRESH -ErrorAction SilentlyContinue
 docker compose up -d
 docker compose run --rm producer /data/transactions.csv --source-id hd10-transactions-v1
 ```
@@ -192,7 +204,7 @@ Tệp minh chứng [merchants.csv](results/merchants.csv) và [analysis.csv](res
 | User có nhiều fraud hoặc lỗi | `User`. Cờ báo khi số fraud hoặc số lượt có lỗi vượt mức trung bình theo user. |
 | Cải tiến | Kết hợp cảnh báo nhiều lượt trong 5 phút với giá trị giao dịch và lịch sử user để ưu tiên rà soát. Phân bổ tài nguyên theo giờ cao điểm đã quan sát trên dữ liệu đủ dài. |
 
-Các cờ là quy tắc mô tả cho bước rà soát. Kết quả mẫu chỉ minh họa cách tính. Phân tích chạy trên bản CSV gần nhất đã xuất, trong khi Spark xử lý POS theo lô nhỏ liên tục.
+Các cờ là quy tắc mô tả cho bước rà soát. Kết quả mẫu chỉ minh họa cách tính. Trang Power BI dùng lần nhập gần nhất. Dashboard /live tổng hợp lại theo từng lô Spark.
 
 ## 6. Kiểm thử
 

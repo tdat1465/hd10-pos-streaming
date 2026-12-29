@@ -1,0 +1,62 @@
+{
+  "project": "review682806f4",
+  "tasks": {
+    "publish_hdfs_csv": "success",
+    "refresh_power_bi": "success"
+  },
+  "powerbi": "Completed",
+  "dax": {
+    "[n]": 24256,
+    "[v]": 60519099588,
+    "[m]": 14597,
+    "[d]": 639
+  },
+  "inputs": 25000,
+  "replayed": 25000,
+  "unique": 25000,
+  "counts": {
+    "success": 24256,
+    "error": 553,
+    "fraud": 191
+  },
+  "vnd": 60519099588,
+  "fx": [
+    {
+      "source": "vcb_xml",
+      "rate": "25770.0000",
+      "day": "2026-12-29",
+      "published": "12/29/2026 10:54:33 PM",
+      "n": 24256
+    }
+  ],
+  "geo": {
+    "matched": 6,
+    "year": 2020,
+    "total_vnd": 0.7361577823773887,
+    "mean": -0.5866698453187789
+  },
+  "seconds": 49.36,
+  "records_per_second": 506.5,
+  "analysis_rows": 639,
+  "merchant_days": 14597,
+  "months": 12,
+  "scheduled_tasks": [
+    {
+      "dag_id": "pos_daily",
+      "execution_date": "2026-12-27T17:10:00+00:00",
+      "task_id": "publish_hdfs_csv",
+      "state": "success",
+      "start_date": "2026-12-29T16:05:48.120399+00:00",
+      "end_date": "2026-12-29T16:07:44.346654+00:00"
+    },
+    {
+      "dag_id": "pos_daily",
+      "execution_date": "2026-12-27T17:10:00+00:00",
+      "task_id": "refresh_power_bi",
+      "state": "success",
+      "start_date": "2026-12-29T16:07:59.717159+00:00",
+      "end_date": "2026-12-29T16:09:31.827252+00:00"
+    }
+  ],
+  "tested_commit": "2db3319"
+}
