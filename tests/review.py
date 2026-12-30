@@ -4,7 +4,6 @@ import csv
 import io
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -27,10 +26,14 @@ def send(target):
     print(compose("run", "--rm", "--no-deps", "producer", "/data/review.csv", "--fast"), flush=True)
 
     def complete():
-        rows = re.findall(r"batch=(\d+) status=(\{[^}]+\})", compose("logs", "spark"))
-        sizes = {int(i): sum(ast.literal_eval(v).values()) for i, v in rows}
+        try:
+            with urlopen(BASE + "/metrics",timeout=10) as response:
+                m = dict(line.split() for line in response.read().decode().splitlines())
+        except OSError:
+            return None
         d = live()
-        if d and sum(sizes.values()) == target and d["batch"] == max(sizes):
+        if (d and int(m["pos_received"]) == target and m["pos_ready"] == "1"
+                and m["pos_backlog"] == "0" and d["batch"] == int(m["pos_last_batch"])):
             return d
 
     return wait_until(complete, 600, "Waiting for committed events")
@@ -117,7 +120,7 @@ def main():
 
     run_id = wait_until(scheduled, 300, "No scheduled run")
     print("Monitoring", run_id, flush=True)
-    proof = None
+    proof = version = None
     if not local:
         proc = subprocess.run([sys.executable, "-u", str(ROOT/"app/pbi_worker.py"),
                                os.environ["HD10_WORKSPACE"], os.environ["HD10_MODEL"], "--once"],
@@ -127,6 +130,7 @@ def main():
         result = ast.literal_eval(proc.stdout.splitlines()[-1])
         assert result["status"] == "Completed"
         proof = result["verified"]
+        version = result["snapshot"]
 
     def finished():
         runs = json.loads(airflow("dags", "list-runs", "-d", "pos_daily", "-o", "json"))
@@ -137,9 +141,9 @@ def main():
     wait_until(finished, 480, "DAG incomplete")
     tasks = json.loads(airflow("tasks", "states-for-dag-run", "pos_daily", run_id, "-o", "json"))
     states = {r["task_id"]: r["state"] for r in tasks}
-    assert states == {"publish_hdfs_csv": "success", "refresh_power_bi": "skipped" if local else "success"}
+    assert states == {"wait_for_source":"success", "publish_hdfs_csv": "success", "refresh_power_bi": "skipped" if local else "success"}
     analysis, merchants = verify(data)
-    report = dict(project=tag, run_id=run_id, tasks=states, powerbi="Completed" if proof else "not tested", dax=proof,
+    report = dict(project=tag, run_id=run_id, tasks=states, powerbi="Completed" if proof else "not tested", dax=proof, snapshot=version,
                   inputs=25000, replayed=25000, unique=sum(statuses.values()), counts=statuses,
                   vnd=total, fx=data["fx"], geo=data["geo"], seconds=round(elapsed, 2),
                   records_per_second=round(25000/elapsed, 1), analysis_rows=analysis,

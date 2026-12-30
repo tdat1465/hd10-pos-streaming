@@ -1,0 +1,82 @@
+{
+  "scope": "Synthetic Docker preflight, manual Spark snapshot. No Airflow or Power BI in this 100k run.",
+  "totals_order": [
+    "unique",
+    "success",
+    "fraud",
+    "revenue_vnd"
+  ],
+  "initial": {
+    "snapshot": "run-20261230T014955624615Z",
+    "cutoff": 10,
+    "sha256": {
+      "merchants.csv": "3c09ec7c6864936fcefe07e69df6faeaf19a669e006c0d486c5ca4ac0907c2a4",
+      "analysis.csv": "a6aa2f2126cd62e89e3f2534cba59cc44822f6b334f571e4c1c37d30d59686d4",
+      "fraud.csv": "9823f8d9105e4e27ac4fbe37f4db1c162ed4e4836f1371c54294c9ee74e7e3e7"
+    },
+    "totals": [
+      100000,
+      97051,
+      747,
+      243295736953
+    ],
+    "rows": {
+      "merchants": 21641,
+      "analysis": 757,
+      "fraud": 314
+    }
+  },
+  "from_compacted_silver": {
+    "snapshot": "run-20261230T015118470291Z",
+    "cutoff": 10,
+    "sha256": {
+      "merchants.csv": "3c09ec7c6864936fcefe07e69df6faeaf19a669e006c0d486c5ca4ac0907c2a4",
+      "analysis.csv": "a6aa2f2126cd62e89e3f2534cba59cc44822f6b334f571e4c1c37d30d59686d4",
+      "fraud.csv": "9823f8d9105e4e27ac4fbe37f4db1c162ed4e4836f1371c54294c9ee74e7e3e7"
+    },
+    "totals": [
+      100000,
+      97051,
+      747,
+      243295736953
+    ],
+    "rows": {
+      "merchants": 21641,
+      "analysis": 757,
+      "fraud": 314
+    }
+  },
+  "restore": {
+    "volumes": 6,
+    "project": "posrestore",
+    "verified_http_sha256": {
+      "merchants.csv": "3c09ec7c6864936fcefe07e69df6faeaf19a669e006c0d486c5ca4ac0907c2a4",
+      "analysis.csv": "a6aa2f2126cd62e89e3f2534cba59cc44822f6b334f571e4c1c37d30d59686d4",
+      "fraud.csv": "9823f8d9105e4e27ac4fbe37f4db1c162ed4e4836f1371c54294c9ee74e7e3e7"
+    },
+    "live_groups": 757,
+    "merchant_days": 21641
+  },
+  "local_benchmark": {
+    "scope": "Spark local[2], generated USD, classify + FX fixture + Parquet write/read + distinct and sums",
+    "spark": "3.5.0",
+    "runs": [
+      {
+        "rows": 100000,
+        "unique": 100000,
+        "revenue_vnd": 126225000000,
+        "fraud_usd": 1000,
+        "seconds": 16.76,
+        "records_per_second": 5966.5
+      },
+      {
+        "rows": 1000000,
+        "unique": 1000000,
+        "revenue_vnd": 1262250000000,
+        "fraud_usd": 10000,
+        "seconds": 9.96,
+        "records_per_second": 100377.0
+      }
+    ]
+  }
+}

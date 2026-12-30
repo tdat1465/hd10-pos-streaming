@@ -97,6 +97,34 @@ def download(url):
         return response.read(8_000_000)
 
 
+def verified(quote, day):
+    validated_rate(quote.rate)
+    if quote.retrieved_day != day or quote.source not in ("vcb_xml","vcb_html"):
+        raise ValueError("Unexpected FX day or source")
+    for fmt in ("%m/%d/%Y %I:%M:%S %p", "%H:%M on %d/%m/%Y", "%Y-%m-%dT%H:%M:%S%z",
+                "%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S"):
+        try:
+            stamp = datetime.strptime(quote.published, fmt)
+            break
+        except ValueError:
+            continue
+    else:
+        raise ValueError("Unrecognized publication timestamp")
+    if stamp.tzinfo:
+        stamp = stamp.astimezone(VN)
+    age = (date.fromisoformat(day)-stamp.date()).days
+    if not 0 <= age <= int(os.getenv("FX_MAX_AGE_DAYS","3")):
+        raise ValueError("Stale or future quote")
+    return quote
+
+
+def lookup(cache, day):
+    fixture = os.getenv("FX_DEMO_RATE")
+    if fixture:
+        return Rate(validated_rate(fixture), "demo", day, "")
+    return verified(Rate(**json.loads((cache / f"{day}.json").read_text())), day)
+
+
 def daily_rate(cache: Path, *, today: date | None = None, fetch=download):
     day = (today or datetime.now(VN).date()).isoformat()
     fixture = os.getenv("FX_DEMO_RATE")
@@ -105,13 +133,14 @@ def daily_rate(cache: Path, *, today: date | None = None, fetch=download):
 
     file = cache / f"{day}.json"
     if file.exists():
-        return Rate(**json.loads(file.read_text(encoding="utf-8")))
+        return lookup(cache,day)
     for source, url, parser in (
         ("vcb_xml", os.getenv("FX_XML_URL", XML_URL), from_xml),
         ("vcb_html", os.getenv("FX_HTML_URL", HTML_URL), from_html),
     ):
         try:
             value, published = parser(fetch(url))
+            verified(Rate(value, source, day, published),day)
         except Exception as error:
             LOG.warning("%s failed: %s", source, error)
             continue

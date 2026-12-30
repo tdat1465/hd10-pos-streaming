@@ -1,0 +1,12 @@
+groups:
+  - name: pos
+    rules:
+      - alert: PosDataStale
+        expr: pos_data_age > 120 or pos_heartbeat_age > 60 or up{job="pos"} == 0
+        for: 1m
+      - alert: PosPublicationBlocked
+        expr: pos_blocked > 0 or pos_pending_fx > 0 or pos_ready == 0
+        for: 5m
+      - alert: PosObserverBehind
+        expr: pos_backlog > 5
+        for: 2m

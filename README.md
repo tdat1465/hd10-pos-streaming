@@ -2,7 +2,11 @@
 
 Đồ án CSC17106. Kafka phát lại CSV của máy POS, Spark Structured Streaming kiểm tra và quy đổi giao dịch sang VND, Hadoop HDFS giữ dữ liệu đã xử lý và các bảng CSV, Power BI hiển thị báo cáo, Airflow lập lịch cập nhật.
 
-[Kết quả từ bản clone và 10 nhận xét](results/REVIEW.md) · [Bản ghi kiểm thử](results/review.json)
+[5 giai đoạn và quy trình phục hồi](ops/RUNBOOK.md) · [Đối soát 100.000 và benchmark Spark 1 triệu dòng](results/reliability.json)
+
+Dùng project mới cho v2. Giữ nguyên volume cũ để phục hồi. Xem hướng dẫn chuyển dữ liệu trước khi chạy.
+
+[Kết quả bản trước và 10 nhận xét](results/REVIEW.md) · [Bản ghi kiểm thử](results/review.json)
 
 ![Dashboard POS trên dữ liệu mô phỏng](results/dashboard.png)
 
@@ -37,13 +41,13 @@ Sau khi chạy, có thể kiểm tra 9 tab bằng Edge và Python Playwright (`p
 
 Dữ liệu do môn học cấp được giữ ngoài Git. Dùng lệnh `python tests/course.py data/transactions.csv PATH_TO_EXPORTS RATE` với thư mục chứa merchants.csv, analysis.csv của chính tệp đó và tỷ giá đã dùng. Công cụ dành cho CSV chuẩn một ngày xử lý, không có hàng sai định dạng. Nó kiểm tra từng tổng theo merchant và ngày, cùng số lượt, thành công và fraud trên năm chiều. Bộ mô phỏng công khai phục vụ đo tải, không thay thế tệp môn học.
 
-Chạy liên tục với `docker compose up -d --build` và worker bên dưới. Dùng `docker compose run --rm producer /data/review.csv --fast`. Dashboard tính lại 9 góc nhìn cho từng lô đã commit, độc lập với CSV. Nhóm 5 phút tính trên thời gian giao dịch kể cả khi dữ liệu đến sai thứ tự. Chọn tiêu đề cột để xếp hạng. Bộ chỉ mục SQLite và phép tổng hợp toàn bảng phù hợp quy mô bài tập.
+Chạy liên tục với `docker compose up -d --build` và worker bên dưới. Dùng `docker compose run --rm producer /data/review.csv --fast`. Dashboard tính lại 9 góc nhìn cho từng lô đã commit, độc lập với CSV. Nhóm 5 phút tính trên thời gian giao dịch kể cả khi dữ liệu đến sai thứ tự. Chọn tiêu đề cột để xếp hạng. Observer chỉ cộng ID mới và tính lại cửa sổ cho user có dữ liệu đến.
 
 Dữ liệu mô phỏng được tạo lại bằng app/generate.py với seed 17106. Dân số 6 thành phố lấy từ [US Census QuickFacts năm 2020](app/population.json), ghép bằng tên thành phố và bang. Xem hệ số Pearson cho tổng và trung bình tại tab 2. Dữ liệu mô phỏng không đại diện cho hành vi ngoài thực tế.
 
 ## Giám sát trực tiếp
 
-Sau khi Spark ghi lô đầu, mở [dashboard POS](http://localhost:8090/live). Trang đọc /live.json mỗi 3 giây. Spark ghi chỉ số sau khi commit Parquet, SQLite loại trùng theo transaction_id và giữ lần ghi đầu tiên. Khi khởi động lại, Spark dựng lại chỉ mục từ HDFS. Độ trễ còn phụ thuộc Kafka, Spark và nguồn tỷ giá. Kiểm tra thời điểm cập nhật trên trang để biết dữ liệu mới tới đâu. Power BI Import cập nhật theo DAG. Trang rủi ro có bốn biểu đồ và bảng chi tiết. Xóa bộ lọc Nhóm để xem cả bốn biểu đồ.
+Sau khi Spark ghi lô đầu, mở [dashboard POS](http://localhost:8090/live). Trang đọc /live.json mỗi 3 giây. Observer đọc hàng đợi đã commit, đối chiếu hash rồi cập nhật SQLite. Mất chỉ mục live sẽ phát lại hàng đợi. Độ trễ còn phụ thuộc Kafka, Spark và nguồn tỷ giá. Kiểm tra thời điểm cập nhật trên trang để biết dữ liệu mới tới đâu. Power BI Import cập nhật theo DAG. Trang rủi ro có bốn biểu đồ và bảng chi tiết. Xóa bộ lọc Nhóm để xem cả bốn biểu đồ.
 
 ## Airflow và Power BI trong My workspace
 
@@ -59,9 +63,10 @@ flowchart LR
     CSV["CSV từ máy POS"] --> P["Producer · mỗi 1–5 giây"]
     P --> K["Kafka · pos-transactions"]
     K --> S["Spark Structured Streaming"]
-    FX["Vietcombank · XML / HTML"] --> S
+    FX["Vietcombank · XML / HTML"] --> R["rates · cache ngày"] --> S
+    S --> O["Outbox"] --> L["Observer · dashboard trực tiếp"]
     S --> H["HDFS · Parquet theo lô"]
-    A["Airflow · 00:10 giờ Việt Nam"] --> B["Spark · tạo báo cáo CSV"]
+    A["Airflow · 00:10 giờ Việt Nam"] --> W["Sensor · nguồn, offset, FX"] --> B["Spark · Silver, đối soát, Gold"]
     H --> B --> C["HDFS · CSV"]
     C --> G["WebHDFS · cổng đọc báo cáo"]
     G --> BI["Power BI · merchant và phân tích"]
@@ -116,7 +121,7 @@ docker compose up -d
 docker compose run --rm producer /data/transactions.csv --source-id hd10-transactions-v1
 ```
 
-`--source-id` nhận diện một phiên bản CSV bất biến. Giữ nguyên ID và thứ tự dòng khi phát lại cùng tệp. Dùng ID khác cho phiên bản dữ liệu khác. Log và bảng HDFS có thể ghi nhận lần phát lại. Bảng báo cáo giữ bản đầu theo `transaction_id`, nên phát lại cùng nguồn cho kết quả tổng hợp giống nhau. Hãy đổi topic và thư mục HDFS cùng nhau để chọn tập báo cáo. Cổng HTTP và lịch Airflow dùng tập dữ liệu được chọn trong cấu hình Compose.
+`--source-id` nhận diện một phiên bản CSV bất biến. Giữ nguyên ID và thứ tự dòng khi phát lại cùng tệp. Dùng ID khác cho dữ liệu bổ sung. Khi thay toàn bộ tệp, dựng project riêng để tránh cộng trùng. Log và bảng HDFS có thể ghi nhận lần phát lại. Bảng báo cáo giữ bản đầu theo `transaction_id`, nên phát lại cùng nguồn cho kết quả tổng hợp giống nhau. Hãy đổi topic và thư mục HDFS cùng nhau để chọn tập báo cáo. Cổng HTTP và lịch Airflow dùng tập dữ liệu được chọn trong cấu hình Compose.
 
 ## 2. Power BI
 
@@ -131,7 +136,7 @@ docker compose run --rm producer /data/transactions.csv --source-id hd10-transac
 
 Publish PBIP từ Power BI Desktop lên một workspace. Đăng ký ứng dụng Microsoft Entra, cho phép service principal gọi Power BI API trong tenant và cấp quyền ghi trong workspace. Cấu hình **On-premises data gateway** chuẩn trên máy có thể truy cập địa chỉ HTTP của cổng WebHDFS. Nếu gateway chạy cùng máy với Docker, dùng URL gốc mặc định. Nếu chạy trên máy khác, dùng URL nội bộ có thể truy cập từ gateway và chỉnh `CsvBaseUrl` tương ứng. Kết nối kiểu **Web**, chọn **Anonymous** cho cổng báo cáo và gán kết nối vào semantic model.
 
-Trong `.env`, đặt `POWERBI_REFRESH=enabled` và điền `PBI_TENANT_ID`, `PBI_CLIENT_ID`, `PBI_CLIENT_SECRET`, `PBI_WORKSPACE_ID`, `PBI_DATASET_ID`. Chạy `docker compose up -d airflow` rồi trigger `pos_daily`. Task thứ hai gửi yêu cầu refresh sau khi tạo CSV và đợi đúng mã refresh chuyển sang **Completed**. Kiểm tra lần chạy trong Airflow và **Refresh history** trên Power BI Service. Mặc định sử dụng desktop với worker Fabric CLI.
+Trong `.env`, đặt `POWERBI_REFRESH=enabled` và điền `PBI_TENANT_ID`, `PBI_CLIENT_ID`, `PBI_CLIENT_SECRET`, `PBI_WORKSPACE_ID`, `PBI_DATASET_ID`. Chạy `docker compose up -d airflow` rồi trigger `pos_daily`. Task thứ ba gửi yêu cầu refresh sau khi tạo CSV và đợi đúng mã refresh chuyển sang **Completed**. Kiểm tra lần chạy trong Airflow và **Refresh history** trên Power BI Service. Mặc định sử dụng desktop với worker Fabric CLI.
 
 - [Power BI Project](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview)
 - [Power Query Web connector](https://learn.microsoft.com/en-us/power-query/connectors/web/web)
@@ -145,9 +150,9 @@ Trong `.env`, đặt `POWERBI_REFRESH=enabled` và điền `PBI_TENANT_ID`, `PBI
 | Dữ liệu vào | CSV UTF-8, có thể có BOM. Producer nhận 15 cột theo đề và dùng trình đọc CSV có hỗ trợ dấu phẩy nằm trong trường được đặt trong ngoặc kép. |
 | Phân loại | `Is Fraud? = Yes` được ưu tiên và loại khỏi luồng tài chính. Giao dịch sai trường bắt buộc, ngày giờ, số tiền hoặc nhãn fraud là `invalid`. Giao dịch còn lại có `Errors?` là `error`. |
 | Giao dịch thành công | Lưu chỉ số thẻ `Card` trong CSV, ngày `dd/mm/yyyy`, giờ `hh:mm:ss`, merchant, thành phố và số tiền. Chấp nhận số âm để phản ánh hoàn tiền. Ngày và giờ nguồn được giữ nguyên vì CSV thiếu múi giờ từng POS. |
-| Tỷ giá | Giả định Amount bằng USD. Dùng tỷ giá USD mua chuyển khoản niêm yết bởi Vietcombank tại ngày xử lý theo giờ Việt Nam. Lấy XML trước, dự phòng bằng bảng HTML. Lưu nguồn, ngày lấy và thời điểm niêm yết nếu nguồn cung cấp. Tỷ giá được cache theo ngày. Nếu không lấy được cả hai nguồn và chưa có cache của ngày đó, lô có giao dịch thành công sẽ đợi retry. Số tiền được làm tròn đến một VND cho từng giao dịch. |
+| Tỷ giá | Giả định Amount bằng USD. Dùng tỷ giá USD mua chuyển khoản niêm yết bởi Vietcombank tại ngày xử lý theo giờ Việt Nam. Lấy XML trước, dự phòng bằng bảng HTML. Lưu nguồn, ngày lấy và thời điểm niêm yết nếu nguồn cung cấp. Tỷ giá được cache theo ngày. Nếu không lấy được cả hai nguồn và chưa có cache của ngày đó, Bronze vẫn nhận dữ liệu. Observer và Gold chờ tỷ giá hợp lệ. Số tiền được làm tròn đến một VND cho từng giao dịch. |
 | HDFS | Một checkpoint giữ offset Kafka. Lô Parquet và bản báo cáo CSV được ghi vào thư mục tạm rồi đổi tên khi xong. Bản ghi bị loại giữ trạng thái, mã người dùng và chiều phân tích cần thiết. Trường thẻ và tiền quy đổi của bản ghi bị loại để trống. |
-| Báo cáo | `merchants.csv` có một hàng cho mỗi ngày × merchant, chỉ tính giao dịch thành công. Power BI cộng theo kỳ. `analysis.csv` chứa số lượt thử, số thành công, fraud, lỗi, tổng VND, số giao dịch lớn, tỷ lệ fraud và cờ theo chiều phân tích. Hai đường dẫn HTTP chỉ đọc CSV tổng hợp. |
+| Báo cáo | `merchants.csv` có một hàng cho mỗi ngày × merchant, chỉ tính giao dịch thành công. Power BI cộng theo kỳ. `analysis.csv` chứa số lượt thử, số thành công, fraud, lỗi, tổng VND, số giao dịch lớn, tỷ lệ fraud và cờ theo chiều phân tích. Bảng fraud.csv tách số tiền nghi ngờ bằng USD. |
 
 Cấu hình dành cho lab chạy một máy. Kafka và HDFS dùng một broker và một DataNode. HDFS tắt kiểm tra quyền trong mạng Compose. Giao diện máy chủ chỉ bind loopback. Dùng CSV mô phỏng trong cấu hình trình diễn.
 

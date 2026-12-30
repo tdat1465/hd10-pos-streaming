@@ -1,6 +1,10 @@
-name: hd10-pos
+name: hd10-v2
 
 x-pos-env: &pos-env
+  FX_MAX_AGE_DAYS: ${FX_MAX_AGE_DAYS:-3}
+  HADOOP_USER_NAME: pos
+  POS_REPLICAS: ${POS_REPLICAS:-1}
+  CONTROL: /control${POS_HDFS_PATH:-/pos}
   DATA_ROOT: hdfs://namenode:8020${POS_HDFS_PATH:-/pos}
   KAFKA_BOOTSTRAP: kafka:9092
   KAFKA_TOPIC: ${POS_TOPIC:-pos-transactions}
@@ -8,24 +12,29 @@ x-pos-env: &pos-env
 x-hadoop: &hadoop
   image: apache/hadoop:3.4.1
   user: "0:0"
+  environment: &dfs-env
+    DN_HOST: datanode
+    POS_REPLICAS: ${POS_REPLICAS:-1}
+    POS_DIR: ${POS_HDFS_PATH:-/pos}
   entrypoint: ["/bin/bash", "-ec"]
 
 services:
   kafka:
     image: apache/kafka:3.9.0
-    environment:
+    environment: &kafka-env
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://kafka:9093
+      KAFKA_CONTROLLER_QUORUM_VOTERS: ${KAFKA_VOTERS:-1@kafka:9093}
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: ${POS_REPLICAS:-1}
+      KAFKA_MIN_INSYNC_REPLICAS: ${POS_MIN_ISR:-1}
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: ${POS_REPLICAS:-1}
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: ${POS_MIN_ISR:-1}
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_DIRS: /var/lib/kafka/data
@@ -35,12 +44,49 @@ services:
       interval: 5s
       timeout: 10s
       retries: 30
+  kafka2:
+    image: apache/kafka:3.9.0
+    profiles: [replicated]
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka2:9092
+    volumes: [kafka2-data:/var/lib/kafka/data]
+  datanode2:
+    <<: *hadoop
+    profiles: [replicated]
+    environment:
+      <<: *dfs-env
+      DN_HOST: datanode2
+    hostname: datanode2
+    command: ["exec hdfs --config /hadoop-conf datanode"]
+    depends_on: [namenode]
+    volumes: [./hadoop:/hadoop-conf:ro, datanode2-data:/storage]
+  kafka3:
+    image: apache/kafka:3.9.0
+    profiles: [replicated]
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 3
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka3:9092
+    volumes: [kafka3-data:/var/lib/kafka/data]
+  datanode3:
+    <<: *hadoop
+    profiles: [replicated]
+    environment:
+      <<: *dfs-env
+      DN_HOST: datanode3
+    hostname: datanode3
+    command: ["exec hdfs --config /hadoop-conf datanode"]
+    depends_on: [namenode]
+    volumes: [./hadoop:/hadoop-conf:ro, datanode3-data:/storage]
   topic:
+    restart: "on-failure:5"
     image: apache/kafka:3.9.0
     depends_on:
       kafka: {condition: service_healthy}
     entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
-    command: [--bootstrap-server, "kafka:9092", --create, --if-not-exists, --topic, "${POS_TOPIC:-pos-transactions}", --partitions, "3", --replication-factor, "1"]
+    command: [--bootstrap-server, "kafka:9092", --create, --if-not-exists, --topic, "${POS_TOPIC:-pos-transactions}", --partitions, "3", --replication-factor, "${POS_REPLICAS:-1}"]
   namenode:
     <<: *hadoop
     command:
@@ -62,8 +108,11 @@ services:
     command:
       - |
         for attempt in {1..90}; do
-          if hdfs --config /hadoop-conf dfs -mkdir -p /pos &&
-             hdfs --config /hadoop-conf dfsadmin -report -live | grep -q 'Live datanodes (1)'; then
+          if [[ "$$POS_DIR" =~ ^/[a-zA-Z0-9_-]+$ ]] &&
+             hdfs --config /hadoop-conf dfs -mkdir -p "$$POS_DIR" &&
+             hdfs --config /hadoop-conf dfs -chown pos "$$POS_DIR" &&
+             hdfs --config /hadoop-conf dfs -chmod 700 "$$POS_DIR" &&
+             hdfs --config /hadoop-conf dfsadmin -report -live | grep -q "Live datanodes ($$POS_REPLICAS)"; then
             exit 0
           fi
           sleep 2
@@ -71,18 +120,37 @@ services:
         exit 1
     depends_on: [datanode]
     volumes: [./hadoop:/hadoop-conf:ro]
+  rates:
+    image: python:3.11-slim
+    command: ["python", "/app/rates.py"]
+    restart: on-failure
+    environment:
+      <<: *pos-env
+      FX_DEMO_RATE: ${FX_DEMO_RATE:-}
+    volumes: [./app:/app:ro, control:/control]
+  observer:
+    image: python:3.11-slim
+    command: ["python", "/app/observer.py"]
+    depends_on: [rates]
+    restart: on-failure
+    environment:
+      <<: *pos-env
+      FX_DEMO_RATE: ${FX_DEMO_RATE:-}
+      LIVE_DIR: /live${POS_HDFS_PATH:-/pos}
+    volumes: [./app:/app:ro, live:/live, control:/control]
   spark:
     image: apache/spark:3.5.7-scala2.12-java17-python3-ubuntu
     user: "0:0"
     depends_on:
+      observer: {condition: service_started}
       topic: {condition: service_completed_successfully}
       hdfs-ready: {condition: service_completed_successfully}
     restart: on-failure
     environment:
       <<: *pos-env
-      LIVE_DIR: /live${POS_HDFS_PATH:-/pos}
+      POS_TRIGGER: ${POS_TRIGGER:-5 seconds}
       FX_DEMO_RATE: ${FX_DEMO_RATE:-}
-    volumes: [./app:/app:ro, spark-state:/state, live:/live]
+    volumes: [./app:/app:ro, spark-state:/state, control:/control]
     command:
       - /opt/spark/bin/spark-submit
       - --master
@@ -90,7 +158,7 @@ services:
       - --conf
       - spark.sql.shuffle.partitions=4
       - --conf
-      - spark.hadoop.dfs.replication=1
+      - spark.hadoop.dfs.replication=${POS_REPLICAS:-1}
       - --conf
       - spark.jars.ivy=/state/ivy
       - --packages
@@ -106,7 +174,7 @@ services:
     depends_on:
       topic: {condition: service_completed_successfully}
     environment: *pos-env
-    volumes: [./app:/app:ro, ./data:/data:ro]
+    volumes: [./app:/app:ro, ./data:/data:ro, control:/control]
     command: ["/data/sample.csv"]
   gateway:
     image: python:3.11-slim
@@ -115,8 +183,9 @@ services:
       hdfs-ready: {condition: service_completed_successfully}
     environment:
       LIVE_DIR: /live${POS_HDFS_PATH:-/pos}
+      CONTROL: /control${POS_HDFS_PATH:-/pos}
       WEBHDFS_REPORT_ROOT: ${POS_HDFS_PATH:-/pos}/reports
-    volumes: [./app:/app:ro, live:/live:ro]
+    volumes: [./app:/app:ro, live:/live:ro, control:/control:ro]
     ports: ["127.0.0.1:8090:8090"]
   airflow:
     build:
@@ -127,6 +196,10 @@ services:
       hdfs-ready: {condition: service_completed_successfully}
     environment:
       <<: *pos-env
+      PYTHONPATH: /app
+      FX_DEMO_RATE: ${FX_DEMO_RATE:-}
+      EXPECTED_SOURCES: ${EXPECTED_SOURCES:-}
+      AIRFLOW__WEBSERVER__WORKERS: "1"
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
       POWERBI_REFRESH: ${POWERBI_REFRESH:-desktop}
@@ -135,10 +208,15 @@ services:
       PBI_CLIENT_SECRET: ${PBI_CLIENT_SECRET:-}
       PBI_WORKSPACE_ID: ${PBI_WORKSPACE_ID:-}
       PBI_DATASET_ID: ${PBI_DATASET_ID:-}
-    volumes: [./app:/app:ro, ./airflow/dags:/opt/airflow/dags:ro, airflow-state:/opt/airflow, ./results/local-work/bridge:/bridge]
+    volumes: [./app:/app:ro, ./airflow/dags:/opt/airflow/dags:ro, airflow-state:/opt/airflow, control:/control, ./results/local-work/bridge:/bridge]
     ports: ["127.0.0.1:8080:8080"]
 
 volumes:
+  kafka2-data:
+  kafka3-data:
+  datanode2-data:
+  datanode3-data:
+  control:
   kafka-data:
   namenode-data:
   datanode-data:

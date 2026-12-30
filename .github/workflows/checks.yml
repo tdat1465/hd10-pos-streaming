@@ -1,0 +1,51 @@
+name: POS checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      PYTHONPATH: app
+      GF_ADMIN_PASSWORD: config-validation-only
+      SPARK_LOCAL_IP: 127.0.0.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: python -m unittest discover -s tests -v
+      - run: docker compose --env-file .env.example config --quiet
+      - run: docker compose --env-file ops/replicated.env --profile replicated config --quiet
+      - run: docker compose -f compose.yaml -f ops/monitor.yaml config --quiet
+      - run: python -m pip install pyspark==3.5.7
+      - run: python tests/local_spark.py
+      - run: python app/generate.py && git diff --exit-code data/review.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pos-tested-synthetic
+          path: |
+            app/
+            airflow/
+            tests/
+            compose.yaml
+            Dockerfile.*
+            hadoop/
+            powerbi/
+            ops/
+            data/sample.csv
+            data/review.csv
+            README.md
+            .env.example
+            .dockerignore
+            .gitignore
+          include-hidden-files: true
+          retention-days: 7

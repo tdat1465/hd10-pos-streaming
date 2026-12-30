@@ -1,6 +1,7 @@
 import argparse
 import itertools
-import json
+import control
+import fcntl
 import os
 import random
 import time
@@ -21,13 +22,20 @@ def main():
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be positive")
 
+    os.umask(0o007)
+    db = control.connect()
+    lock = (control.ROOT/"source.lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     broker = os.getenv("KAFKA_BOOTSTRAP", "kafka:9092")
     topic = os.getenv("KAFKA_TOPIC", "pos-transactions")
     producer = Producer({
         "bootstrap.servers": broker, "acks": "all", "enable.idempotence": True,
         "message.timeout.ms": 30000,
     })
-    events = itertools.islice(csv_events(args.csv, args.source_id or args.csv.name), args.limit)
+    source = args.source_id or args.csv.name
+    control.prepare(db, args.csv, source, topic, args.limit)
+    events = itertools.islice(csv_events(args.csv, source), args.limit)
+    offsets = {}
     failure = []
     sent = 0
 
@@ -37,13 +45,15 @@ def main():
             failure.append(error)
         else:
             sent += 1
+            part = message.partition()
+            offsets[part] = max(offsets.get(part,0), message.offset()+1)
             if not args.fast:
                 print(f"offset={message.offset()} partition={message.partition()}", flush=True)
 
     for seq, event in enumerate(events):
         if seq and not args.fast:
             time.sleep(random.uniform(1, 5))
-        payload = json.dumps(event, ensure_ascii=False)
+        payload = control.payload(event)
         while True:
             try:
                 producer.produce(topic, key=event["transaction_id"], value=payload, on_delivery=delivered)
@@ -58,6 +68,7 @@ def main():
     remaining = producer.flush(35)
     if remaining or failure:
         raise RuntimeError(f"Kafka confirmed {sent} records, {remaining} pending: {failure[:1]}")
+    control.close_source(db, source, sent, offsets)
     print(f"Kafka confirmed {sent} records on {topic}", flush=True)
 
 

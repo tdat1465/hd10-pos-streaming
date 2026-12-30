@@ -1,4 +1,13 @@
 import argparse
+import csv
+import hashlib
+import io
+import json
+import tempfile
+from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+import control
+from fx import lookup
 import os
 from datetime import datetime, timezone
 from functools import reduce
@@ -98,6 +107,9 @@ def read_committed(spark, root):
     if not batches:
         raise RuntimeError("Wait for the first committed Spark Streaming batch")
     events = spark.read.parquet(*batches).withColumn("file", F.input_file_name())
+    if events.groupBy("transaction_id").agg(F.countDistinct(F.struct("status","amount_usd","event_time",
+            "merchant_name")).alias("versions")).filter("versions>1").take(1):
+        raise ValueError("Conflicting transaction ID")
     first = Window.partitionBy("transaction_id").orderBy("file")
     return events.withColumn("occurrence", F.row_number().over(first)).filter(
         "occurrence = 1"
@@ -118,25 +130,126 @@ def generate(events, destination, *, min_group=20, large_vnd=10_000_000):
         events.unpersist()
 
 
+def part_bytes(spark, folder):
+    fs, path = filesystem(spark,folder)
+    files = [f.getPath() for f in fs.listStatus(path) if f.getPath().getName().endswith(".csv")]
+    if len(files) != 1:
+        raise ValueError("Expected one CSV")
+    with tempfile.TemporaryDirectory() as temp:
+        local = Path(temp)/"data.csv"
+        fs.copyToLocalFile(False,files[0],spark._jvm.org.apache.hadoop.fs.Path(local.as_uri()),True)
+        return local.read_bytes()
+
+
+def silver(spark, root, db, cutoff):
+    prior = db.execute("SELECT name,cutoff FROM snapshots ORDER BY rowid DESC LIMIT 1").fetchone()
+    low = prior[1] if prior else -1
+    paths = [f"{root}/events/batch-{i:020}" for i, in db.execute(
+        "SELECT batch FROM batches WHERE batch>? AND batch<=? ORDER BY batch",(low,cutoff))]
+    if prior:
+        paths.append(f"{root}/reports/{prior[0]}/silver")
+    data = spark.read.option("recursiveFileLookup","true").parquet(*paths)
+    conflicts = data.groupBy("transaction_id").agg(F.countDistinct("meta_hash").alias("versions")).filter("versions!=1")
+    examples = conflicts.take(5)
+    if examples:
+        for row in examples:
+            control.incident(db,"CONFLICT",row.transaction_id)
+        raise ValueError("Conflicting IDs detected before deduplication")
+    first = Window.partitionBy("transaction_id").orderBy("batch_no","meta_partition","meta_offset")
+    data = data.withColumn("rn",F.row_number().over(first)).filter("rn=1").drop("rn","meta_bronze")
+    quotes = {day:lookup(control.ROOT/"fx",day) for day, in db.execute(
+        "SELECT DISTINCT day FROM batches WHERE batch<=?",(cutoff,))}
+    def mapping(attr):
+        return F.create_map(*[x for day,q in quotes.items() for x in (F.lit(day),F.lit(getattr(q,attr)))])[F.col("processing_day")]
+    ok = F.col("status")=="success"
+    fx = mapping("rate").cast("decimal(10,4)")
+    # Backfill only previously pending records. Never reprice a committed transaction.
+    for col,value in [("usd_vnd_rate",fx),("fx_source",mapping("source")),("fx_day",F.col("processing_day")),
+                      ("fx_published",mapping("published")),("amount_vnd",F.round(F.col("amount_usd")*fx).cast("decimal(24,0)"))]:
+        data = data.withColumn(col,F.when(ok,F.coalesce(F.col(col),value)))
+    return data,quotes
+
+
+def actual_rows(events, quotes):
+    fields = events.select("transaction_id","meta_hash","status","amount_usd","merchant_name",
+        F.date_format("event_time","yyyy-MM-dd HH:mm:ss"),"amount_vnd","processing_day","usd_vnd_rate","fx_source")
+    for key,h,status,usd,merchant,stamp,vnd,day,rate,source in fields.toLocalIterator():
+        if status=="success":
+            quote = quotes[day]
+            if (rate != Decimal(quote.rate) or source != quote.source or
+                    vnd != (usd*rate).quantize(Decimal(1),rounding=ROUND_HALF_UP)):
+                raise ValueError("FX conversion mismatch")
+        elif vnd is not None:
+            raise ValueError("Excluded row in revenue")
+        yield key,h,status,None if usd is None else int(usd*100),merchant,stamp,None if vnd is None else int(vnd)
+
+
+def publish(spark, root, db, name):
+    db.execute("CREATE TABLE IF NOT EXISTS snapshots(name TEXT PRIMARY KEY,cutoff INTEGER,proof TEXT)")
+    required = list(filter(None,os.getenv("EXPECTED_SOURCES","").split(",")))
+    if control.readiness(db,required)!="READY":
+        raise ValueError("Source not closed or offsets not committed")
+    rev = control.revision(db)
+    cutoff = rev[0]
+    events,quotes = silver(spark,root,db,cutoff)
+    proof = {"snapshot":name,"cutoff":cutoff,"sha256":{}}
+    def stage(folder):
+        # Year partition for sparse historical datasets. A revision is immutable.
+        (events.withColumn("year_bucket",F.coalesce(F.year("event_time"),F.lit(0)))
+         .repartition(2,"year_bucket").write.option("maxRecordsPerFile",500000)
+         .partitionBy("year_bucket").parquet(folder+"/silver"))
+        persisted = spark.read.option("recursiveFileLookup","true").parquet(folder+"/silver").persist()
+        try:
+            control.check_ids(db,actual_rows(persisted,quotes))
+            fraud = persisted.filter("status='fraud'").groupBy(F.to_date("event_time").alias("day")).agg(
+                F.count("*").alias("fraud_count"),F.sum("amount_usd").alias("suspected_usd"),
+                F.count("amount_usd").alias("known_amounts"))
+            write_csv(fraud,folder+"/fraud","day")
+            (persisted.filter("status in ('error','invalid')").select("transaction_id","status","batch_no",
+                "meta_partition","meta_offset").coalesce(1).write.parquet(folder+"/quarantine"))
+            generate(persisted,folder)
+            tables = {}
+            for table in ("merchants","analysis","fraud"):
+                raw = part_bytes(spark,folder+"/"+table)
+                proof["sha256"][table+".csv"] = hashlib.sha256(raw).hexdigest()
+                tables[table] = list(csv.DictReader(io.StringIO(raw.decode("utf8"))))
+            proof["totals"] = control.validate_gold(db,tables["merchants"],tables["analysis"])
+            if sum(int(r["fraud_count"]) for r in tables["fraud"])!=proof["totals"][2]:
+                raise ValueError("Fraud count mismatch")
+            if sum(Decimal(r["suspected_usd"] or 0) for r in tables["fraud"])*100 != db.execute(
+                    "SELECT coalesce(sum(cents),0) FROM actual WHERE status='fraud'").fetchone()[0]:
+                raise ValueError("Fraud amount mismatch")
+            proof["rows"] = {k:len(v) for k,v in tables.items()}
+        finally:
+            persisted.unpersist()
+        db.execute("BEGIN IMMEDIATE")
+        if control.revision(db)!=rev or control.readiness(db,required)!="READY":
+            raise ValueError("Inputs advanced during snapshot")
+    try:
+        publish_directory(spark,f"{root}/reports/{name}",stage)
+        if "totals" not in proof:
+            raise ValueError("Snapshot collision")
+        db.execute("INSERT INTO snapshots VALUES(?,?,?)",(name,cutoff,json.dumps(proof)))
+        control.audit(db,"PUBLISHED",**proof)
+        db.commit()
+        control.atomic(control.ROOT/"published.json",proof)
+        print("VERIFIED="+json.dumps(proof),flush=True)
+    except Exception as exc:
+        db.rollback()
+        with db:
+            control.audit(db,"PUBLICATION_FAILED",error=type(exc).__name__)
+        raise
+
+
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--min-group", type=int, default=20)
-    parser.add_argument("--large-vnd", type=int, default=10_000_000)
-    args = parser.parse_args()
-    if args.min_group < 1 or args.large_vnd < 1:
-        parser.error("thresholds must be positive")
+    os.umask(0o007)
     root = os.getenv("DATA_ROOT", "hdfs://namenode:8020/pos").rstrip("/")
-    spark = SparkSession.builder.appName("POS Power BI snapshot").getOrCreate()
+    spark = SparkSession.builder.appName("POS verified snapshot").getOrCreate()
     spark.conf.set("spark.sql.session.timeZone", "UTC")
     spark.sparkContext.setLogLevel("WARN")
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    destination = f"{root}/reports/run-{stamp}"
+    name = "run-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     try:
-        events = read_committed(spark, root)
-        publish_directory(spark, destination, lambda staging: generate(
-            events, staging, min_group=args.min_group, large_vnd=args.large_vnd,
-        ))
-        print(f"snapshot={destination}", flush=True)
+        publish(spark,root,control.connect(),name)
     finally:
         spark.stop()
 

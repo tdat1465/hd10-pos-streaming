@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "app"))
 from contracts import csv_events
 from fx import Rate
 from snapshot import generate, read_committed
-from stream import SCHEMA, batch_writer, publish_directory
+from stream import SCHEMA, batch_writer, classify, enrich, publish_directory
 
 
 def main():
@@ -30,6 +30,12 @@ def main():
              .config("spark.sql.session.timeZone", "UTC").getOrCreate())
     spark.sparkContext.setLogLevel("WARN")
     try:
+        bad = work / "bad.json"
+        bad.write_text("\n".join(map(json.dumps,[dict(rows[0],amount="1,2,3"), rows[0]])),encoding="utf8")
+        changed = spark.read.schema(SCHEMA).json(bad.as_uri())
+        pending = enrich(classify(changed), None).select("status","amount_vnd").collect()
+        assert sorted(row.status for row in pending) == ["invalid","success"]
+        assert all(row.amount_vnd is None for row in pending)
         raw = spark.readStream.schema(SCHEMA).json(source.as_uri())
         commit = batch_writer(spark, root, lambda: Rate("25000", "demo", "2026-12-09", ""))
 
@@ -47,7 +53,14 @@ def main():
         assert (example.transaction_date_display, example.transaction_time) == ("03/01/2026", "09:00:00")
         shutil.copyfile(fixture, source / "repeat.json")
         replay()
-        commit(None, 0)  # A repeated callback skips the previously committed batch.
+        commit(spark.read.schema(SCHEMA).json(fixture.as_uri()), 0)
+        try:
+            commit(changed, 0)
+        except ValueError as error:
+            assert "reused" in str(error)
+        else:
+            raise AssertionError("Batch collision accepted")
+        assert sum(r.amount_usd for r in events.filter("status = 'fraud'").collect()) == 62.5
         assert len(list((work / "events").glob("batch-*"))) == 2
         deduped = read_committed(spark, root)
         assert deduped.count() == 12

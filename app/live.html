@@ -72,7 +72,9 @@ el('section').innerHTML=Object.entries({'Thành công':counts.success||0,'Lỗi 
 el('article').innerHTML=hours.map((n,h)=>'<label title="'+fmt(n)+'"><i style="height:'+Math.max(n?2:0,n*192/peak)+'px;background:'+(n===peak?'#5ddfc1':'')+'"></i>'+String(h).padStart(2,'0')+'</label>').join('');
 el('strong').textContent=hours.indexOf(peak)<0?'': 'Cao điểm · '+hours.indexOf(peak)+'h · '+fmt(peak)+' lượt';
 el('#note').textContent='Lô Spark: '+batch+'  ·  Cập nhật dữ liệu: '+new Date(updated).toLocaleString('vi-VN')+'  ·  Đã loại trùng theo mã giao dịch';
-el('#state').textContent='●  Kết nối gateway · kiểm tra mỗi 3 giây';
+const health=await fetch('/health',{cache:'no-store'});
+el('#state').textContent=health.ok?'●  Đang cập nhật · kiểm tra mỗi 3 giây':'⚠ Dữ liệu cũ hoặc đang chờ xử lý · xem /metrics';
+el('#state').style.color=health.ok?'#5ddfc1':'#ffc36b';
 }catch{el('#state').textContent='Chưa nhận được dữ liệu · đang thử lại'}
 setTimeout(tick,3000)}
 tick()</script></html>

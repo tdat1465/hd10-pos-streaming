@@ -2,8 +2,8 @@
 <configuration>
   <property><name>dfs.namenode.name.dir</name><value>file:///storage</value></property>
   <property><name>dfs.datanode.data.dir</name><value>file:///storage</value></property>
-  <property><name>dfs.datanode.hostname</name><value>datanode</value></property>
-  <property><name>dfs.replication</name><value>1</value></property>
+  <property><name>dfs.datanode.hostname</name><value>${env.DN_HOST}</value></property>
+  <property><name>dfs.replication</name><value>${env.POS_REPLICAS}</value></property>
   <property><name>dfs.webhdfs.enabled</name><value>true</value></property>
-  <property><name>dfs.permissions.enabled</name><value>false</value></property>
+  <property><name>dfs.permissions.enabled</name><value>true</value></property>
 </configuration>

@@ -1,0 +1,176 @@
+{
+  "title": "POS pipeline",
+  "schemaVersion": 39,
+  "uid": "pos-health",
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "received",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "pos",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "pos_received",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "ready",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "pos",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "pos_ready",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "pending fx",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "pos",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "pos_pending_fx",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "blocked",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "pos",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "pos_blocked",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "backlog",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "pos",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "pos_backlog",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "heartbeat age",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "pos",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "pos_heartbeat_age",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "data age",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "pos",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "pos_data_age",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "last batch",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "pos",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "pos_last_batch",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}
