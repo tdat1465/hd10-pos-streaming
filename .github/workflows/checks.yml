@@ -26,6 +26,11 @@ jobs:
       - run: docker compose --env-file .env.example config --quiet
       - run: docker compose --env-file ops/replicated.env --profile replicated config --quiet
       - run: docker compose -f compose.yaml -f ops/monitor.yaml config --quiet
+      - name: Create topic on a fresh Kafka broker
+        run: |
+          docker compose up -d --wait kafka
+          docker compose run --rm --no-deps topic
+          docker compose down
       - run: python -m pip install pyspark==3.5.7
       - run: python tests/local_spark.py
       - run: python app/generate.py && git diff --exit-code data/review.csv
