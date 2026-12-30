@@ -1,0 +1,89 @@
+{
+  "project": "review4c27789b",
+  "run_id": "scheduled__2026-12-28T17:10:00+00:00",
+  "tasks": {
+    "wait_for_source": "success",
+    "publish_hdfs_csv": "success",
+    "refresh_power_bi": "success"
+  },
+  "powerbi": "Completed",
+  "dax": {
+    "[n]": 24256,
+    "[v]": 60613036816,
+    "[m]": 14597,
+    "[d]": 639
+  },
+  "snapshot": "run-20261230T020532973217Z",
+  "inputs": 25000,
+  "replayed": 25000,
+  "unique": 25000,
+  "counts": {
+    "success": 24256,
+    "error": 553,
+    "fraud": 191
+  },
+  "vnd": 60613036816,
+  "fx": [
+    {
+      "source": "vcb_xml",
+      "rate": "25810.00",
+      "day": "2026-12-30",
+      "published": "12/30/2026 8:46:15 AM",
+      "n": 24256
+    }
+  ],
+  "geo": {
+    "matched": 6,
+    "year": 2020,
+    "total_vnd": 0.7361577833028193,
+    "mean": -0.5866698247875799
+  },
+  "seconds": 43.02,
+  "records_per_second": 581.1,
+  "analysis_rows": 639,
+  "merchant_days": 14597,
+  "months": 12,
+  "tested_commit": "7e3371ca83ecf62a501436180742d2dbcf9a122a",
+  "source": "data/review.csv, synthetic, seed 17106",
+  "timing_scope": "first 25000 from producer startup through observer catch-up, excluding replay and publication",
+  "publication": {
+    "cutoff": 6,
+    "rows": {
+      "analysis": 639,
+      "fraud": 153,
+      "merchants": 14597
+    },
+    "sha256": {
+      "analysis.csv": "7eea7a5f1e4966a19e0aff2c3921480e2a432017113ef23fb56a240d22d24f6d",
+      "fraud.csv": "f87b567eda050894af3108f2848fde9480037c8129890a9bc8eea91ef199fd77",
+      "merchants.csv": "1b02d865c240b10de20f49b9967ff3f1a004120d7b5db74fc3b81c347093c55d"
+    },
+    "snapshot": "run-20261230T020532973217Z",
+    "totals": [
+      25000,
+      24256,
+      191,
+      60613036816
+    ]
+  },
+  "fraud_usd": "16468.26",
+  "browser": {
+    "tabs": 9,
+    "city_drill_down": true
+  },
+  "monitoring": {
+    "grafana_panels": 8,
+    "prometheus_rules": 3,
+    "pos_received": 50000
+  },
+  "replication_smoke": {
+    "scope": "Separate local broker and DataNode tests, single Docker host",
+    "kafka_isr_per_partition": [
+      3,
+      3,
+      3
+    ],
+    "min_insync_replicas": 2,
+    "hdfs_test_block_live_replicas": 3
+  }
+}

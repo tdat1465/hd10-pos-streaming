@@ -6,9 +6,15 @@
 
 Dùng project mới cho v2. Giữ nguyên volume cũ để phục hồi. Xem hướng dẫn chuyển dữ liệu trước khi chạy.
 
+**Kiểm thử từ bản clone công khai [7e3371c](https://github.com/tdat1465/hd10-pos-streaming/commit/7e3371c)** · [Kết quả và SHA-256](results/review-v2.json) · [GitHub Actions](https://github.com/tdat1465/hd10-pos-streaming/actions/runs/52659030290)
+
+Phát 25.000 giao dịch mô phỏng hai lần. Kafka nhận 50.000 lượt, Silver giữ 25.000 ID. Cả ba task theo lịch thành công. Power BI Service trả Completed và DAX khớp phiên bản, 24.256 giao dịch thành công, 60.613.036.816 VND, 14.597 dòng merchant/ngày và 639 dòng phân tích. Có 553 lỗi và 191 giao dịch nghi ngờ với 16.468,26 USD được giữ riêng. Tỷ giá lấy từ XML Vietcombank trong lần thử này. Kết quả VND có thể đổi khi chạy ngày khác.
+
 [Kết quả bản trước và 10 nhận xét](results/REVIEW.md) · [Bản ghi kiểm thử](results/review.json)
 
-![Dashboard POS trên dữ liệu mô phỏng](results/dashboard.png)
+![Dashboard POS trên dữ liệu mô phỏng](results/dashboard-v2.png)
+
+Ảnh chụp sau khi script dừng Spark để dành RAM cho Airflow. Cảnh báo dữ liệu cũ xuất hiện sau 120 giây không có lô mới. Các ảnh Power BI phía dưới minh họa giao diện từ lần chạy trước.
 
 [Tổng quan Power BI](results/overview.jpg) · [Biểu đồ rủi ro](results/risk.jpg)
 
