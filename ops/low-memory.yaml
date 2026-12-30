@@ -1,0 +1,7 @@
+services:
+  airflow:
+    command: ["scheduler"]
+    environment:
+      SPARK_DRIVER_MEMORY: 640m
+      JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:MaxDirectMemorySize=192m"
+      AIRFLOW__SCHEDULER__PARSING_PROCESSES: "1"

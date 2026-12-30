@@ -173,7 +173,11 @@ def silver(spark, root, db, cutoff):
 def actual_rows(events, quotes):
     fields = events.select("transaction_id","meta_hash","status","amount_usd","merchant_name",
         F.date_format("event_time","yyyy-MM-dd HH:mm:ss"),"amount_vnd","processing_day","usd_vnd_rate","fx_source")
-    for key,h,status,usd,merchant,stamp,vnd,day,rate,source in fields.toLocalIterator():
+    # toLocalIterator serializes an entire partition. A compacted year can
+    # exceed the driver heap, so bound the rows per transfer independently.
+    partitions = max(1, (fields.count() + 24999) // 25000)
+    chunks = fields.repartition(partitions) if partitions > 1 else fields
+    for key,h,status,usd,merchant,stamp,vnd,day,rate,source in chunks.toLocalIterator():
         if status=="success":
             quote = quotes[day]
             if (rate != Decimal(quote.rate) or source != quote.source or
@@ -198,7 +202,8 @@ def publish(spark, root, db, name):
         (events.withColumn("year_bucket",F.coalesce(F.year("event_time"),F.lit(0)))
          .repartition(2,"year_bucket").write.option("maxRecordsPerFile",500000)
          .partitionBy("year_bucket").parquet(folder+"/silver"))
-        persisted = spark.read.option("recursiveFileLookup","true").parquet(folder+"/silver").persist()
+        from pyspark import StorageLevel
+        persisted = spark.read.option("recursiveFileLookup","true").parquet(folder+"/silver").persist(StorageLevel.DISK_ONLY)
         try:
             control.check_ids(db,actual_rows(persisted,quotes))
             fraud = persisted.filter("status='fraud'").groupBy(F.to_date("event_time").alias("day")).agg(

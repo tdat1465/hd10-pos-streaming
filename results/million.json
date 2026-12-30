@@ -1,0 +1,71 @@
+{
+  "project": "posmillion",
+  "run_id": "scheduled__2026-12-28T17:10:00+00:00",
+  "tasks": {
+    "wait_for_source": "success",
+    "publish_hdfs_csv": "success",
+    "refresh_power_bi": "success"
+  },
+  "powerbi": "Completed",
+  "dax": {
+    "[n]": 970020,
+    "[v]": 2440625646257,
+    "[m]": 21900,
+    "[d]": 1089
+  },
+  "snapshot": "run-20261230T023527317708Z",
+  "inputs": 1000000,
+  "replayed": 0,
+  "unique": 1000000,
+  "counts": {
+    "success": 970020,
+    "error": 22959,
+    "fraud": 7021
+  },
+  "vnd": 2440625646257,
+  "fx": [
+    {
+      "source": "vcb_xml",
+      "rate": "25830.00",
+      "day": "2026-12-30",
+      "published": "12/30/2026 9:08:52 AM",
+      "n": 970020
+    }
+  ],
+  "geo": {
+    "matched": 6,
+    "year": 2020,
+    "total_vnd": 0.7496888805217125,
+    "mean": -0.7908517920165895
+  },
+  "seconds": 634.0,
+  "records_per_second": 1577.3,
+  "analysis_rows": 1089,
+  "merchant_days": 21900,
+  "months": 12,
+  "publication": {
+    "cutoff": 101,
+    "rows": {
+      "analysis": 1089,
+      "fraud": 365,
+      "merchants": 21900
+    },
+    "sha256": {
+      "analysis.csv": "efad197ab781782bc5c335065ff929d5b33ec2d60b02ab7fc3e24a44de4385aa",
+      "fraud.csv": "81b9b2eacdc7e8ef1ca4d15a21f63840891139fe0aca693c3d814be1f38c922b",
+      "merchants.csv": "c4fc78d9c0f814f48499ad9a8077cd44f22fd5b30d11939d6d68eafa5473d319"
+    },
+    "snapshot": "run-20261230T023527317708Z",
+    "totals": [
+      1000000,
+      970020,
+      7021,
+      2440625646257
+    ]
+  },
+  "artifact": 18202523458,
+  "patch": "40 transfer partitions and disk-only Silver, scheduler only with 640m heap after two failed snapshot attempts",
+  "replica_tests": "Separate 3-node tests: Kafka acknowledged and consumed with one broker down. HDFS read with one DataNode down. Both recovered to 3 replicas.",
+  "source": "Synthetic POS data from app/generate.py, seed 17106, single pass",
+  "timing_scope": "Producer startup through dashboard catch-up. Excludes snapshot, retries and Power BI refresh."
+}

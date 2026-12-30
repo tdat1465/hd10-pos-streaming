@@ -2,6 +2,10 @@
 
 Đồ án CSC17106. Kafka phát lại CSV của máy POS, Spark Structured Streaming kiểm tra và quy đổi giao dịch sang VND, Hadoop HDFS giữ dữ liệu đã xử lý và các bảng CSV, Power BI hiển thị báo cáo, Airflow lập lịch cập nhật.
 
+**[Thử tải 1 triệu giao dịch mô phỏng](results/million.json)** · Kafka → Spark → HDFS → Airflow → Power BI Service. Dashboard nhận đủ dữ liệu sau 634 giây, trung bình 1.577 giao dịch/giây. Thời gian này chưa gồm chốt báo cáo và refresh. DAX xác nhận 970.020 giao dịch thành công và 2.440.625.646.257 VND.
+
+Hai lần chốt đầu thiếu bộ nhớ. Lần thứ ba thành công sau khi chia dữ liệu đối soát thành 40 phân vùng, lưu tạm Silver trên đĩa và chạy Airflow ở chế độ scheduler với Spark driver 640 MB. Để dùng cấu hình này khi chốt báo cáo, chạy `docker compose -f compose.yaml -f ops/low-memory.yaml up -d airflow` trong cùng project. Chế độ này không mở giao diện web Airflow. Bài thử phát dữ liệu một lần. Kiểm thử mất broker và DataNode được thực hiện riêng trên cùng máy.
+
 [5 giai đoạn và quy trình phục hồi](ops/RUNBOOK.md) · [Đối soát 100.000 và benchmark Spark 1 triệu dòng](results/reliability.json)
 
 Dùng project mới cho v2. Giữ nguyên volume cũ để phục hồi. Xem hướng dẫn chuyển dữ liệu trước khi chạy.
