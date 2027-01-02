@@ -2,7 +2,11 @@
 
 Đồ án CSC17106. Kafka phát lại CSV của máy POS, Spark Structured Streaming kiểm tra và quy đổi giao dịch sang VND, Hadoop HDFS giữ dữ liệu đã xử lý và các bảng CSV, Power BI hiển thị báo cáo, Airflow lập lịch cập nhật.
 
-**V3** · Dùng project mới, mặc định `hd10-v3`. Đặt `EXPECTED_SOURCES` khớp với ID nguồn trước khi khởi động. [Kiểm tra Bronze, phân vùng ngày và ba lô](ops/RUNBOOK.md#kiem-tra-ba-lo) · [Kết quả 12 dòng](results/three-batches.json). Các số đo tải và ảnh phía dưới thuộc bản trước thay đổi V3.
+**V3** · Dùng project mới, mặc định `hd10-v3`. Đặt `EXPECTED_SOURCES` khớp với ID nguồn trước khi khởi động. [Kiểm tra Bronze, phân vùng ngày và ba lô](ops/RUNBOOK.md#kiem-tra-ba-lo) · [Kết quả 12 dòng](results/three-batches.json). [Kết quả 1 triệu dòng trên V3](results/million-v3.json) · [Commit đã kiểm thử](https://github.com/tdat1465/hd10-pos-streaming/commit/48673646a46f7e7a76c8c608179781b22307e738)
+
+Bản clone V3 xử lý một lượt 1.000.000 giao dịch mô phỏng. Dashboard nhận đủ sau 821,97 giây, chưa gồm Airflow và Power BI. HDFS có 365 phân vùng ngày. Cả ba task thành công dù Airflow phải khởi động lại tiến trình đọc DAG sau khi mất tín hiệu. Power BI Service trả Completed. DAX khớp snapshot, 970.020 giao dịch thành công, 2.439.680.713.906 VND, 21.900 dòng merchant/ngày và 1.089 dòng phân tích. Tỷ giá Vietcombank là 25.820 VND/USD.
+
+Các số đo và ảnh sau đây thuộc bản trước V3.
 
 **[Thử tải 1 triệu giao dịch mô phỏng](results/million.json)** · Kafka → Spark → HDFS → Airflow → Power BI Service. Dashboard nhận đủ dữ liệu sau 634 giây, trung bình 1.577 giao dịch/giây. Thời gian này chưa gồm chốt báo cáo và refresh. DAX xác nhận 970.020 giao dịch thành công và 2.440.625.646.257 VND.
 

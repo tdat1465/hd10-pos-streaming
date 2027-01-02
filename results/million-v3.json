@@ -1,0 +1,73 @@
+{
+  "project": "posmillionv3",
+  "run_id": "scheduled__2026-12-31T17:10:00+00:00",
+  "tasks": {
+    "wait_for_source": "success",
+    "publish_hdfs_csv": "success",
+    "refresh_power_bi": "success"
+  },
+  "powerbi": "Completed",
+  "dax": {
+    "[n]": 970020,
+    "[v]": 2439680713906,
+    "[m]": 21900,
+    "[d]": 1089
+  },
+  "snapshot": "run-20270102T162610710796Z",
+  "inputs": 1000000,
+  "replayed": 0,
+  "unique": 1000000,
+  "counts": {
+    "success": 970020,
+    "error": 22959,
+    "fraud": 7021
+  },
+  "vnd": 2439680713906,
+  "fx": [
+    {
+      "source": "vcb_xml",
+      "rate": "25820.00",
+      "day": "2027-01-02",
+      "published": "1/2/2027 11:01:59 PM",
+      "n": 970020
+    }
+  ],
+  "geo": {
+    "matched": 6,
+    "year": 2020,
+    "total_vnd": 0.7496888809554026,
+    "mean": -0.7908518020917472
+  },
+  "seconds": 821.97,
+  "records_per_second": 1216.6,
+  "analysis_rows": 1089,
+  "merchant_days": 21900,
+  "months": 12,
+  "tested_commit": "48673646a46f7e7a76c8c608179781b22307e738",
+  "publication": {
+    "cutoff": 101,
+    "rows": {
+      "analysis": 1089,
+      "fraud": 365,
+      "merchants": 21900
+    },
+    "sha256": {
+      "analysis.csv": "efb6c79fd6444013917790c2657983a64f967ab49df607b64d5635a47bc82bb8",
+      "fraud.csv": "81b9b2eacdc7e8ef1ca4d15a21f63840891139fe0aca693c3d814be1f38c922b",
+      "merchants.csv": "11605fabe2249b4e36725bf32e9c57c0f0bda179b1b2e2909bf1e3849509b8c5"
+    },
+    "snapshot": "run-20270102T162610710796Z",
+    "totals": [
+      1000000,
+      970020,
+      7021,
+      2439680713906
+    ]
+  },
+  "source": "Synthetic CSV generated with app/generate.py, seed 17106, one pass",
+  "timing_scope": "Producer startup to live dashboard catch-up only. Excludes Airflow and Power BI.",
+  "business_day_partitions": 365,
+  "verified_pinned_csv_sha256": true,
+  "configuration": "Fresh GitHub clone, isolated Docker volumes, cached Ivy dependencies, low-memory scheduler, external load harness adapted from tests/review.py, EXPECTED_SOURCES=load.csv",
+  "warning": "Airflow restarted the DAG file processor after a missed heartbeat. All three tasks succeeded."
+}
