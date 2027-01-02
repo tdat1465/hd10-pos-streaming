@@ -34,6 +34,13 @@ def rows(folder, quote, db):
                        quote.source,quote.rate,quote.retrieved_day,quote.published)
 
 
+def required_sources():
+    from datetime import timedelta
+    from fx import VN
+    day = (datetime.now(VN).date()-timedelta(days=1)).isoformat()
+    return [s.strip().replace("{date}",day) for s in os.getenv("EXPECTED_SOURCES","").split(",") if s.strip()]
+
+
 def tick(db):
     cursor = LIVE/"cursor.json"
     last = json.loads(cursor.read_text())["batch"] if cursor.exists() and (LIVE/"events.db").exists() else -1
@@ -41,7 +48,7 @@ def tick(db):
     metrics = dict(last_batch=last, backlog=len(pending), at=time.time(),
                    received=db.execute("SELECT coalesce(sum(n),0) FROM batches").fetchone()[0],
                    blocked=db.execute("SELECT count(*) FROM incidents").fetchone()[0],
-                   pending_fx=0, ready=int(control.readiness(db)=="READY"))
+                   pending_fx=0, ready=int(control.readiness(db, required_sources())=="READY"))
     try:
         for batch,day in pending:
             try:

@@ -81,7 +81,7 @@ def main():
         assert os.getenv("HD10_MODEL") and os.getenv("HD10_WORKSPACE"), "Supply dedicated review model IDs"
     tag = "review" + uuid4().hex[:8]
     os.environ.update(COMPOSE_PROJECT_NAME=tag, POWERBI_REFRESH="disabled" if local else "desktop",
-                      FX_DEMO_RATE="", POS_TOPIC="review", POS_HDFS_PATH="/review")
+                      EXPECTED_SOURCES="review.csv", FX_DEMO_RATE="", POS_TOPIC="review", POS_HDFS_PATH="/review")
     print("Project:", tag, "Stop with: docker compose -p", tag, "down", flush=True)
     assert not list((ROOT/"results/local-work/bridge").glob("*.request")), "Pending job in bridge"
     assert live() is None, "Another stack is using port 8090"

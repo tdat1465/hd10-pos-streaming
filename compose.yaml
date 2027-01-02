@@ -1,8 +1,9 @@
-name: hd10-v2
+name: hd10-v3
 
 x-pos-env: &pos-env
   FX_MAX_AGE_DAYS: ${FX_MAX_AGE_DAYS:-3}
   HADOOP_USER_NAME: pos
+  EXPECTED_SOURCES: ${EXPECTED_SOURCES:-sample.csv}
   POS_REPLICAS: ${POS_REPLICAS:-1}
   CONTROL: /control${POS_HDFS_PATH:-/pos}
   DATA_ROOT: hdfs://namenode:8020${POS_HDFS_PATH:-/pos}
@@ -200,7 +201,6 @@ services:
       <<: *pos-env
       PYTHONPATH: /app
       FX_DEMO_RATE: ${FX_DEMO_RATE:-}
-      EXPECTED_SOURCES: ${EXPECTED_SOURCES:-}
       AIRFLOW__WEBSERVER__WORKERS: "1"
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"

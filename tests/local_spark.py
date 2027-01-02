@@ -10,9 +10,10 @@ from pyspark.sql import SparkSession
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
+import control
 from contracts import csv_events
 from fx import Rate
-from snapshot import generate, read_committed
+from snapshot import generate, read_committed, write_silver
 from stream import SCHEMA, batch_writer, classify, enrich, publish_directory
 
 
@@ -23,6 +24,7 @@ def main():
     source.mkdir()
     fixture = source / "first.json"
     rows = list(csv_events(ROOT / "data" / "sample.csv", "fixture"))
+    rows = [json.loads(control.payload(row,b"fixture-only")) for row in rows]
     fixture.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
     root = work.as_uri()
     spark = (SparkSession.builder.appName("HD10 local smoke test").master("local[2]")
@@ -49,6 +51,11 @@ def main():
         assert statuses == {"success": 8, "fraud": 2, "error": 1, "invalid": 1}, statuses
         assert all(row.credit_card is None and row.amount_vnd is None
                    for row in events.filter("status <> 'success'").collect())
+        tokens = {r.transaction_id:r.credit_card for r in events.filter("status='success'").collect()}
+        assert all(tokens[r["transaction_id"]] == r["card"] for r in rows if r["transaction_id"] in tokens)
+        write_silver(events,root+"/silver")
+        assert (work/"silver/business_day=invalid").is_dir()
+        assert spark.read.parquet(root+"/silver/business_day=2025-12-31").count()==2
         example = events.filter("amount_vnd = 30864000").first()
         assert (example.transaction_date_display, example.transaction_time) == ("03/01/2026", "09:00:00")
         shutil.copyfile(fixture, source / "repeat.json")

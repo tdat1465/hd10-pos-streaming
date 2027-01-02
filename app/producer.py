@@ -35,6 +35,7 @@ def main():
     source = args.source_id or args.csv.name
     control.prepare(db, args.csv, source, topic, args.limit)
     events = itertools.islice(csv_events(args.csv, source), args.limit)
+    key = control.card_key(db)
     offsets = {}
     failure = []
     sent = 0
@@ -53,7 +54,7 @@ def main():
     for seq, event in enumerate(events):
         if seq and not args.fast:
             time.sleep(random.uniform(1, 5))
-        payload = control.payload(event)
+        payload = control.payload(event, key)
         while True:
             try:
                 producer.produce(topic, key=event["transaction_id"], value=payload, on_delivery=delivered)

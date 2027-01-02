@@ -1,5 +1,6 @@
 """Single-host control plane. Only use a local POSIX volume, never a network share."""
 import hashlib
+import hmac
 import itertools
 import json
 import os
@@ -55,14 +56,31 @@ def incident(db, kind, ref):
         audit(db, "BLOCK", reason=kind, ref=str(ref))
 
 
-def payload(event):
+def card_key(db):
+    # Generated once inside the private control volume under the producer lock.
+    with db:
+        db.execute("CREATE TABLE IF NOT EXISTS card_secret(id INTEGER PRIMARY KEY, secret BLOB NOT NULL)")
+        row = db.execute("SELECT secret FROM card_secret WHERE id=1").fetchone()
+        if row:
+            return row[0]
+        if db.execute("SELECT 1 FROM sources LIMIT 1").fetchone():
+            raise RuntimeError("Missing card key or old manifest. Restore backup or use a new project.")
+        key = os.urandom(32)
+        db.execute("INSERT INTO card_secret VALUES(1,?)",(key,))
+        return key
+
+
+def payload(event, key):
     # The course schema contains a card ordinal only. Reject possible PAN input.
     if event["card"].strip() and not re.fullmatch(r"[0-9]{1,4}", event["card"].strip()):
         raise ValueError("Card must be a non-sensitive card index")
-    return json.dumps(event, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    user, ordinal = event["user_id"].strip(), event["card"].strip()
+    identity = json.dumps([user, ordinal], separators=(",", ":")).encode()
+    token = "card_" + hmac.digest(key, identity, "sha256").hex() if user and ordinal else ""
+    return json.dumps(dict(event, card=token), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
 
 
-def expected_row(event, source):
+def expected_row(event, source, key):
     r = {k:v.strip() for k,v in event.items()}
     value = r["amount"]
     cents = None
@@ -82,11 +100,12 @@ def expected_row(event, source):
     valid = stamp and cents is not None and label == "no" and all(
         r[k] for k in ("user_id","card","merchant_name","merchant_city"))
     status = "fraud" if label == "yes" else "invalid" if not valid else "error" if r["errors"] else "success"
-    return (r["transaction_id"],hashlib.sha256(payload(event)).hexdigest(),status,cents,
+    return (r["transaction_id"],hashlib.sha256(payload(event, key)).hexdigest(),status,cents,
             r["merchant_name"],stamp,source)
 
 
 def prepare(db, path, source, topic, limit=None):
+    key = card_key(db)
     digest = hashlib.sha256()
     with path.open("rb") as f:
         for block in iter(lambda:f.read(1048576),b""):
@@ -100,7 +119,7 @@ def prepare(db, path, source, topic, limit=None):
         if not old:
             rows = itertools.islice(csv_events(path,source),limit)
             db.executemany("INSERT INTO expected VALUES (?,?,?,?,?,?,?)",
-                           (expected_row(r, source) for r in rows))
+                           (expected_row(r, source, key) for r in rows))
         n = db.execute("SELECT count(*) FROM expected WHERE source=?", (source,)).fetchone()[0]
         if not n:
             raise ValueError("Empty file requires an explicit no-activity policy")

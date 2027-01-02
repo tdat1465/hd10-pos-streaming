@@ -40,7 +40,7 @@ def classify(raw):
     incomplete = (
         F.col("event_time").isNull() | F.col("amount_usd").isNull()
         | F.col("user_id").isNull() | (F.col("user_id") == "")
-        | F.col("card").isNull() | (F.col("card") == "")
+        | F.col("card").isNull() | ~F.col("card").rlike(r"^card_[a-f0-9]{64}$")
         | F.col("merchant_name").isNull() | (F.col("merchant_name") == "")
         | F.col("merchant_city").isNull() | (F.col("merchant_city") == "")
         | fraud.isNull() | ~fraud.isin("yes", "no")
@@ -62,7 +62,7 @@ def enrich(df, rate):
     return df.select(
         *[k for k in df.columns if k.startswith("meta_")],
         "transaction_id", "user_id",
-        F.lit(None).cast("string").alias("credit_card"),
+        F.when(success, F.col("card")).alias("credit_card"),
         "event_time",
         F.date_format("event_time", "dd/MM/yyyy").alias("transaction_date_display"),
         F.date_format("event_time", "HH:mm:ss").alias("transaction_time"),
@@ -110,6 +110,12 @@ def batch_writer(spark, root, get_rate):
         try:
             if batch.isEmpty():
                 return
+            if managed:
+                # Persist original Kafka bytes only for exact registered, tokenized payloads.
+                for key, digest in batch.select("transaction_id","meta_hash").collect():
+                    if db.execute("SELECT hash FROM expected WHERE id=?", (key,)).fetchone() != (digest,):
+                        control.incident(db,"UNREGISTERED_PAYLOAD",batch_id)
+                        raise ValueError("Unregistered Kafka payload")
             # Bounded by maxOffsetsPerTrigger. Use Spark SQL instead of a Python executor.
             keys = ["meta_partition","meta_offset","meta_hash"] if managed else batch.columns
             fp = batch.select(F.sha2(F.to_json(F.struct(*keys)),256).alias("h")).agg(
@@ -187,13 +193,12 @@ def main():
         .option("startingOffsets", "earliest").option("maxOffsetsPerTrigger", 10000).load()
         .select(F.col("key").cast("string").alias("kafka_key"),
                 F.col("topic"), F.col("partition"), F.col("offset"),
-                F.sha2("value",256).alias("meta_hash"),
+                F.sha2("value",256).alias("meta_hash"), F.col("value").alias("meta_bronze"),
                 F.from_json(F.col("value").cast("string"), SCHEMA).alias("record"))
         .select(
             F.col("partition").alias("meta_partition"), F.col("offset").alias("meta_offset"),
             F.col("topic").alias("meta_topic"), "meta_hash",
-            F.when(F.col("record.card").rlike(r"^[0-9]{1,4}$"), "valid").alias("meta_card_schema"),
-            F.to_json(F.col("record").dropFields("card")).alias("meta_bronze"),
+            "meta_bronze",
             F.coalesce("record.transaction_id", "kafka_key",
                        F.concat_ws(":", "topic", "partition", "offset")).alias("transaction_id"),
             *(F.col(f"record.{name}").alias(name) for name in CSV_FIELDS.values()),

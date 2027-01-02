@@ -42,4 +42,5 @@ def csv_events(path: Path, source_id: str):
             identity = json.dumps([source_id, index], ensure_ascii=False)
             event = {target: row[origin] for origin, target in CSV_FIELDS.items()}
             event["transaction_id"] = hashlib.sha256(identity.encode()).hexdigest()
+            event.update(source_id=source_id, source_row=str(index))
             yield event

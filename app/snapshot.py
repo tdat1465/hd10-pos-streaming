@@ -188,6 +188,13 @@ def actual_rows(events, quotes):
         yield key,h,status,None if usd is None else int(usd*100),merchant,stamp,None if vnd is None else int(vnd)
 
 
+def write_silver(events, destination):
+    # Keep bad timestamps visible without inventing a transaction date.
+    (events.withColumn("business_day",F.coalesce(F.date_format("event_time","yyyy-MM-dd"),F.lit("invalid")))
+     .repartition("business_day").write.option("maxRecordsPerFile",500000)
+     .partitionBy("business_day").parquet(destination))
+
+
 def publish(spark, root, db, name):
     db.execute("CREATE TABLE IF NOT EXISTS snapshots(name TEXT PRIMARY KEY,cutoff INTEGER,proof TEXT)")
     required = list(filter(None,os.getenv("EXPECTED_SOURCES","").split(",")))
@@ -198,10 +205,7 @@ def publish(spark, root, db, name):
     events,quotes = silver(spark,root,db,cutoff)
     proof = {"snapshot":name,"cutoff":cutoff,"sha256":{}}
     def stage(folder):
-        # Year partition for sparse historical datasets. A revision is immutable.
-        (events.withColumn("year_bucket",F.coalesce(F.year("event_time"),F.lit(0)))
-         .repartition(2,"year_bucket").write.option("maxRecordsPerFile",500000)
-         .partitionBy("year_bucket").parquet(folder+"/silver"))
+        write_silver(events,folder+"/silver")
         from pyspark import StorageLevel
         persisted = spark.read.option("recursiveFileLookup","true").parquet(folder+"/silver").persist(StorageLevel.DISK_ONLY)
         try:

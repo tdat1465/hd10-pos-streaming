@@ -14,7 +14,7 @@ from fx import Rate
 
 def run(spark, n, folder):
     data = spark.range(n, numPartitions=4)
-    values = dict(transaction_id=F.col("id"), user_id=F.col("id")%500,card=F.lit(0),
+    values = dict(transaction_id=F.col("id"), user_id=F.col("id")%500,card=F.lit("card_"+"0"*64),
                   year=F.lit(2020), month=F.col("id")%12+1,day=F.col("id")%28+1,
                   time=F.lit("18:00"),merchant_name=F.col("id")%60,merchant_city=F.lit("Oakland"),
                   amount=F.concat(F.lit("$"),(F.col("id")%100+1).cast("string")),

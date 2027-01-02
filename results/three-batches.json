@@ -1,0 +1,42 @@
+{
+  "cutoff": 2,
+  "rows": {
+    "analysis": 40,
+    "fraud": 2,
+    "merchants": 7
+  },
+  "sha256": {
+    "analysis.csv": "4309d8bcd29b9b4648848cd49cba510e318e1287ecbf1197fb63c02f6b2e70b8",
+    "fraud.csv": "b73a7dca0fbad15ad257e22b1b4867e9ea72390578d223f4fe83363e553261a9",
+    "merchants.csv": "293ceb104e5f39db4a0e6fd24ac8eba747f21706f9dbdbe10fcffc5f862f6ed5"
+  },
+  "snapshot": "run-20270102T160056960138Z",
+  "totals": [
+    12,
+    8,
+    2,
+    45738750
+  ],
+  "source": "data/sample.csv split into three four-row inputs",
+  "demo_rate": 25000,
+  "powerbi_refresh": "disabled",
+  "ready_by_received": {
+    "4": "0",
+    "8": "0",
+    "12": "1"
+  },
+  "parquet_files": [
+    "/pos/events/batch-00000000000000000000/part-00000-d64c477c-105b-421f-aa1f-77262badc740-c000.snappy.parquet",
+    "/pos/events/batch-00000000000000000001/part-00000-b826fe66-43fd-4367-b73a-37b31516492b-c000.snappy.parquet",
+    "/pos/events/batch-00000000000000000002/part-00000-c1558f39-c492-40a1-829a-cade8036c583-c000.snappy.parquet"
+  ],
+  "bronze_hashes_verified": 12,
+  "successful_card_tokens_verified": 8,
+  "business_day": [
+    "2025-12-31",
+    "2026-01-02",
+    "2026-01-03",
+    "2026-02-01",
+    "invalid"
+  ]
+}

@@ -2,6 +2,8 @@
 
 Đồ án CSC17106. Kafka phát lại CSV của máy POS, Spark Structured Streaming kiểm tra và quy đổi giao dịch sang VND, Hadoop HDFS giữ dữ liệu đã xử lý và các bảng CSV, Power BI hiển thị báo cáo, Airflow lập lịch cập nhật.
 
+**V3** · Dùng project mới, mặc định `hd10-v3`. Đặt `EXPECTED_SOURCES` khớp với ID nguồn trước khi khởi động. [Kiểm tra Bronze, phân vùng ngày và ba lô](ops/RUNBOOK.md#kiem-tra-ba-lo) · [Kết quả 12 dòng](results/three-batches.json). Các số đo tải và ảnh phía dưới thuộc bản trước thay đổi V3.
+
 **[Thử tải 1 triệu giao dịch mô phỏng](results/million.json)** · Kafka → Spark → HDFS → Airflow → Power BI Service. Dashboard nhận đủ dữ liệu sau 634 giây, trung bình 1.577 giao dịch/giây. Thời gian này chưa gồm chốt báo cáo và refresh. DAX xác nhận 970.020 giao dịch thành công và 2.440.625.646.257 VND.
 
 Hai lần chốt đầu thiếu bộ nhớ. Lần thứ ba thành công sau khi chia dữ liệu đối soát thành 40 phân vùng, lưu tạm Silver trên đĩa và chạy Airflow ở chế độ scheduler với Spark driver 640 MB. Để dùng cấu hình này khi chốt báo cáo, chạy `docker compose -f compose.yaml -f ops/low-memory.yaml up -d airflow` trong cùng project. Chế độ này không mở giao diện web Airflow. Bài thử phát dữ liệu một lần. Kiểm thử mất broker và DataNode được thực hiện riêng trên cùng máy.
@@ -51,7 +53,7 @@ Sau khi chạy, có thể kiểm tra 9 tab bằng Edge và Python Playwright (`p
 
 Dữ liệu do môn học cấp được giữ ngoài Git. Dùng lệnh `python tests/course.py data/transactions.csv PATH_TO_EXPORTS RATE` với thư mục chứa merchants.csv, analysis.csv của chính tệp đó và tỷ giá đã dùng. Công cụ dành cho CSV chuẩn một ngày xử lý, không có hàng sai định dạng. Nó kiểm tra từng tổng theo merchant và ngày, cùng số lượt, thành công và fraud trên năm chiều. Bộ mô phỏng công khai phục vụ đo tải, không thay thế tệp môn học.
 
-Chạy liên tục với `docker compose up -d --build` và worker bên dưới. Dùng `docker compose run --rm producer /data/review.csv --fast`. Dashboard tính lại 9 góc nhìn cho từng lô đã commit, độc lập với CSV. Nhóm 5 phút tính trên thời gian giao dịch kể cả khi dữ liệu đến sai thứ tự. Chọn tiêu đề cột để xếp hạng. Observer chỉ cộng ID mới và tính lại cửa sổ cho user có dữ liệu đến.
+Đặt `EXPECTED_SOURCES=review.csv` trong .env cho bộ 25.000 dòng. Chạy liên tục với `docker compose up -d --build` và worker bên dưới. Dùng `docker compose run --rm producer /data/review.csv --fast`. Dashboard tính lại 9 góc nhìn cho từng lô đã commit, độc lập với CSV. Nhóm 5 phút tính trên thời gian giao dịch kể cả khi dữ liệu đến sai thứ tự. Chọn tiêu đề cột để xếp hạng. Observer chỉ cộng ID mới và tính lại cửa sổ cho user có dữ liệu đến.
 
 Dữ liệu mô phỏng được tạo lại bằng app/generate.py với seed 17106. Dân số 6 thành phố lấy từ [US Census QuickFacts năm 2020](app/population.json), ghép bằng tên thành phố và bang. Xem hệ số Pearson cho tổng và trung bình tại tab 2. Dữ liệu mô phỏng không đại diện cho hành vi ngoài thực tế.
 
@@ -127,6 +129,7 @@ Mỗi ngày lúc **00:10 (Asia/Ho_Chi_Minh)**, DAG tạo một bản CSV mới t
 
 ```powershell
 Remove-Item Env:FX_DEMO_RATE,Env:POWERBI_REFRESH -ErrorAction SilentlyContinue
+$env:EXPECTED_SOURCES='hd10-transactions-v1'
 docker compose up -d
 docker compose run --rm producer /data/transactions.csv --source-id hd10-transactions-v1
 ```
@@ -159,7 +162,7 @@ Trong `.env`, đặt `POWERBI_REFRESH=enabled` và điền `PBI_TENANT_ID`, `PBI
 | --- | --- |
 | Dữ liệu vào | CSV UTF-8, có thể có BOM. Producer nhận 15 cột theo đề và dùng trình đọc CSV có hỗ trợ dấu phẩy nằm trong trường được đặt trong ngoặc kép. |
 | Phân loại | `Is Fraud? = Yes` được ưu tiên và loại khỏi luồng tài chính. Giao dịch sai trường bắt buộc, ngày giờ, số tiền hoặc nhãn fraud là `invalid`. Giao dịch còn lại có `Errors?` là `error`. |
-| Giao dịch thành công | Lưu chỉ số thẻ `Card` trong CSV, ngày `dd/mm/yyyy`, giờ `hh:mm:ss`, merchant, thành phố và số tiền. Chấp nhận số âm để phản ánh hoàn tiền. Ngày và giờ nguồn được giữ nguyên vì CSV thiếu múi giờ từng POS. |
+| Giao dịch thành công | Lưu mã HMAC của cặp User và Card trong `credit_card`, ngày `dd/mm/yyyy`, giờ `hh:mm:ss`, merchant, thành phố và số tiền. Chấp nhận số âm để phản ánh hoàn tiền. Ngày và giờ nguồn được giữ nguyên vì CSV thiếu múi giờ từng POS. |
 | Tỷ giá | Giả định Amount bằng USD. Dùng tỷ giá USD mua chuyển khoản niêm yết bởi Vietcombank tại ngày xử lý theo giờ Việt Nam. Lấy XML trước, dự phòng bằng bảng HTML. Lưu nguồn, ngày lấy và thời điểm niêm yết nếu nguồn cung cấp. Tỷ giá được cache theo ngày. Nếu không lấy được cả hai nguồn và chưa có cache của ngày đó, Bronze vẫn nhận dữ liệu. Observer và Gold chờ tỷ giá hợp lệ. Số tiền được làm tròn đến một VND cho từng giao dịch. |
 | HDFS | Một checkpoint giữ offset Kafka. Lô Parquet và bản báo cáo CSV được ghi vào thư mục tạm rồi đổi tên khi xong. Bản ghi bị loại giữ trạng thái, mã người dùng và chiều phân tích cần thiết. Trường thẻ và tiền quy đổi của bản ghi bị loại để trống. |
 | Báo cáo | `merchants.csv` có một hàng cho mỗi ngày × merchant, chỉ tính giao dịch thành công. Power BI cộng theo kỳ. `analysis.csv` chứa số lượt thử, số thành công, fraud, lỗi, tổng VND, số giao dịch lớn, tỷ lệ fraud và cờ theo chiều phân tích. Bảng fraud.csv tách số tiền nghi ngờ bằng USD. |

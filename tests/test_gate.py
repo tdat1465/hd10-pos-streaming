@@ -66,9 +66,22 @@ class Gate(unittest.TestCase):
     def test_money_and_sensitive_input(self):
         row=next(csv_events(self.path,"sample"))
         for bad in ["1,2,3","$$12","1.234","10,00","1$2"]:
-            self.assertEqual(control.expected_row(dict(row,amount=bad),"sample")[2],"invalid")
+            self.assertEqual(control.expected_row(dict(row,amount=bad),"sample",control.card_key(self.db))[2],"invalid")
         with self.assertRaises(ValueError):
-            control.payload(dict(row,card="1234567890123456"))
+            control.payload(dict(row,card="1234567890123456"),control.card_key(self.db))
+
+    def test_token_and_lineage(self):
+        row = next(csv_events(self.path,"sample"))
+        key = control.card_key(self.db)
+        def encoded(**changes):
+            return json.loads(control.payload(dict(row,**changes),key))
+        first = encoded()
+        self.assertEqual((first["source_id"], first["source_row"]),("sample","1"))
+        self.assertRegex(first["card"],r"^card_[0-9a-f]{64}$")
+        self.assertEqual(first["card"],encoded(amount="$99")["card"])
+        self.assertNotEqual(first["card"],encoded(user_id="another")["card"])
+        self.assertNotEqual(first["card"],encoded(card="3")["card"])
+        self.assertEqual(key,control.card_key(self.db))
 
     def test_old_fx_is_rejected(self):
         with patch.dict(os.environ,{"FX_DEMO_RATE":""}):
